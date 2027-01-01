@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -20,4 +20,33 @@ test('iPhone photos become JPEGs, and a broken one only fails itself', async (t)
   const broken = path.join(directory, 'broken.heic');
   await writeFile(broken, '\0\0\0\x18ftypheic broken');
   await assert.rejects(prepare({ kind: 'photo', input: broken, output }));
+});
+
+// 24 bits per pixel, blue first, each row padded to 4 bytes.
+function bitmap(width, height, [red, green, blue]) {
+  const row = Math.ceil((width * 3) / 4) * 4;
+  const file = Buffer.alloc(54 + row * height);
+  file.write('BM');
+  file.writeUInt32LE(file.length, 2);
+  file.writeUInt32LE(54, 10);
+  file.writeUInt32LE(40, 14);
+  file.writeInt32LE(width, 18);
+  file.writeInt32LE(height, 22);
+  file.writeUInt16LE(1, 26);
+  file.writeUInt16LE(24, 28);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) file.set([blue, green, red], 54 + y * row + x * 3);
+  }
+  return file;
+}
+
+test('BMP pictures become JPEGs and leave nothing else behind', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const input = path.join(directory, 'input.download');
+  await writeFile(input, bitmap(50, 30, [200, 50, 50]));
+  assert.deepEqual(await prepare({ kind: 'photo', input, output: path.join(directory, 'photo') }), { width: 50, height: 30 });
+  const [red, green, blue] = (await sharp(path.join(directory, 'photo.jpg')).stats()).channels.map(({ mean }) => mean);
+  assert.ok(red > 180 && green < 70 && blue < 70);
+  assert.deepEqual((await readdir(directory)).sort(), ['input.download', 'photo-bg.jpg', 'photo.jpg']);
 });

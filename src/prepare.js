@@ -22,9 +22,7 @@ export function prepare({ kind, input, output }) {
 
 async function preparePhoto(input, output) {
   const original = await readFile(input);
-  // Many Samsung photos only cause warnings, which sharp would refuse by default.
-  const readable = isHeic(original) ? await decodeHeic(original) : sharp(original, { failOn: 'error' });
-  const { width, height } = await readable
+  const { width, height } = await (await open(original, input, output))
     .rotate()
     .resize(PHOTO_SIZE)
     .flatten({ background: '#fff' })
@@ -32,6 +30,22 @@ async function preparePhoto(input, output) {
     .toFile(`${output}.jpg`);
   await writeBackdrop(`${output}.jpg`, output);
   return { width, height };
+}
+
+// sharp itself reads neither HEIC nor BMP.
+async function open(original, input, output) {
+  if (isHeic(original)) return decodeHeic(original);
+  if (original.toString('latin1', 0, 2) === 'BM') {
+    const converted = `${output}-bmp.png`;
+    try {
+      await ffmpeg('-f', 'bmp_pipe', '-i', input, '-frames:v', '1', '-update', '1', converted);
+      return sharp(await readFile(converted));
+    } finally {
+      await rm(converted, { force: true });
+    }
+  }
+  // Many Samsung photos only cause warnings, which sharp would refuse by default.
+  return sharp(original, { failOn: 'error' });
 }
 
 // Takes seconds on a Raspberry Pi. In the main thread, the site would not answer until it is done.
