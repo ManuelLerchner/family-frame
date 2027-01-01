@@ -1,7 +1,6 @@
 node_modules/
 .env
-secrets/*
-!secrets/*.enc.json
+secrets/
 cache/
 data/
 samples/

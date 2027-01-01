@@ -3,10 +3,11 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
-import { phoneOf } from './auth.js';
 
 const PUBLIC_DIR = path.join(import.meta.dirname, '../public');
 const LEAFLET_DIR = path.join(import.meta.dirname, '../node_modules/leaflet/dist');
+// A tablet never reloads by itself, so the page compares this and reloads after an update.
+const VERSION = String(Date.now());
 const MAX_BODY_BYTES = 64 * 1024;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -22,13 +23,13 @@ const PAGES = new Map([
   ...['leaflet.js', 'leaflet.css'].map((name) => [`/${name}`, path.join(LEAFLET_DIR, name)]),
 ]);
 
-// Without `login` everything is open. `phones` may only report positions to `tracks`, never read.
-export function createApp({ library, locations, cacheDir, login = null, phones = [], tracks = null }) {
+// Without `login` everything is open. `phoneLogin` only allows reporting positions to `tracks`, never reading.
+export function createApp({ library, locations, cacheDir, login = null, phoneLogin = null, tracks = null }) {
   async function receivePosition(req, res) {
-    const phone = phoneOf(req, phones);
+    const { phone, status } = phoneLogin.attempt(req);
     if (!phone) {
       res.setHeader('www-authenticate', 'Basic realm="OwnTracks"');
-      return send(res, 401, 'Wrong username or password');
+      return send(res, status, status === 429 ? 'Too many attempts' : 'Wrong username or password');
     }
     const body = await readBody(req);
     if (body === null) return send(res, 413, 'Too large');
@@ -57,19 +58,25 @@ export function createApp({ library, locations, cacheDir, login = null, phones =
 
   async function handle(req, res) {
     const { pathname } = new URL(req.url, 'http://localhost');
-    if (req.method === 'POST' && pathname === '/owntracks') return receivePosition(req, res);
+    if (req.method === 'POST' && pathname === '/owntracks' && phoneLogin) return receivePosition(req, res);
     if (req.method === 'POST' && pathname === '/login' && login) return logIn(req, res);
-    if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
     // A tunnel or proxy makes this public even when the server listens on localhost only.
     if (!login && req.headers['x-forwarded-for']) return send(res, 403, 'Set FAMILY_PASSWORD first');
     if (login && !login.hasSession(req)) {
-      return pathname === '/' ? sendLoginPage(res, 200) : send(res, 401, 'Log in first');
+      return req.method === 'GET' && pathname === '/' ? sendLoginPage(res, 200) : send(res, 401, 'Log in first');
     }
+    if (req.method === 'POST' && pathname === '/api/sync') {
+      // Not awaited: converting videos can take minutes. The page follows the status in /api/media.
+      library.sync().catch((error) => console.error(`Sync failed: ${error.message}`));
+      return send(res, 202, 'Syncing');
+    }
+    if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
 
     if (pathname === '/api/media') {
-      return sendJson(res, library.items().map(({ kind, folders, taken, width, height, file, backdrop }) => ({
+      const items = library.items().map(({ kind, folders, taken, width, height, file, backdrop }) => ({
         kind, folders, taken, width, height, url: `/media/${file}`, backdrop: `/media/${backdrop}`,
-      })));
+      }));
+      return sendJson(res, { version: VERSION, sync: library.syncStatus(), items });
     }
     if (pathname === '/api/locations') {
       const people = await locations.current();

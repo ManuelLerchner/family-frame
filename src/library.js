@@ -13,11 +13,13 @@ function withIcons(item) {
   return isIcon ? { ...item, kind: 'icon' } : item;
 }
 
-export async function openLibrary({ source, cacheDir, prepare = prepareForTablet, log = console }) {
+export async function openLibrary({ source, cacheDir, prepare = prepareForTablet, log = console, now = Date.now }) {
   await mkdir(cacheDir, { recursive: true });
   const manifestFile = path.join(cacheDir, 'manifest.json');
   let items = await readManifest(manifestFile);
   let running = null;
+  let syncedAt = null;
+  let failed = false;
   // Unreadable files stay skipped until restart; otherwise each sync would download them again.
   const unreadable = new Set();
 
@@ -88,9 +90,24 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
       return items.find((item) => item.kind === 'icon' && named(item)) ?? null;
     },
     sync() {
-      running ??= syncOnce().finally(() => { running = null; });
+      running ??= syncOnce()
+        .then((result) => {
+          syncedAt = now();
+          failed = false;
+          return result;
+        }, (error) => {
+          failed = true;
+          throw error;
+        })
+        .finally(() => { running = null; });
       return running;
     },
+    // An age instead of a time, because a tablet's clock can be wrong.
+    syncStatus: () => ({
+      running: running !== null,
+      failed,
+      secondsAgo: syncedAt === null ? null : Math.round((now() - syncedAt) / 1000),
+    }),
   };
 }
 

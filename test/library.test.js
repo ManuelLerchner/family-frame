@@ -80,3 +80,17 @@ test('pictures in the Icons folder become icons instead of slides', async (t) =>
   assert.equal(library.iconOf('anna').id, '1');
   assert.equal(library.iconOf('Ben'), null);
 });
+
+test('reports when the last successful sync was, even after a failed one', async (t) => {
+  const { source, open } = await setup(t);
+  let time = 0;
+  const library = await open({ now: () => time });
+  assert.deepEqual(library.syncStatus(), { running: false, failed: false, secondsAgo: null });
+  const first = library.sync();
+  assert.equal(library.syncStatus().running, true);
+  await first;
+  time = 60_000;
+  source.list = async () => { throw new Error('offline'); };
+  await assert.rejects(library.sync());
+  assert.deepEqual(library.syncStatus(), { running: false, failed: true, secondsAgo: 60 });
+});

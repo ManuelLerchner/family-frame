@@ -1,5 +1,5 @@
 // ES5 on purpose: the tablet's browser engine may be very old.
-// actions: { view(name), folder(path), setting(name, value), sleep() }
+// actions: { view(name), folder(path), setting(name, value), sync(), sleep() }
 window.createMenu = function (settings, actions) {
   var IDLE_MS = 45000;
   var menu = document.getElementById('menu');
@@ -96,8 +96,22 @@ window.createMenu = function (settings, actions) {
   });
   document.addEventListener('keydown', function (event) { if (event.key === 'Escape') close(); });
 
+  document.getElementById('sync-now').addEventListener('click', actions.sync);
+
+  function ago(seconds) {
+    if (seconds < 60) return 'just now';
+    var minutes = Math.round(seconds / 60);
+    return minutes < 90 ? minutes + ' min ago' : Math.round(minutes / 60) + ' h ago';
+  }
+
   return {
     close: close,
+    showSync: function (sync) {
+      var last = sync.secondsAgo === null ? 'Not synced yet' : 'Last synced ' + ago(sync.secondsAgo);
+      document.getElementById('sync-status').textContent = sync.running ? 'Syncing photos…'
+        : sync.failed ? 'Last sync failed · ' + last : last;
+      document.getElementById('sync-now').disabled = sync.running;
+    },
     open: function (items) {
       drawFolders(items);
       views.forEach(function (button) {

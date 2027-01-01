@@ -21,15 +21,7 @@ Open <http://localhost:3000>. Tap a photo to skip it, or its left third to go ba
 4. Share the Drive folder with the service account's email address as **Viewer**.
 5. Copy `.env.example` to `.env`, set `DRIVE_FOLDER_ID`, and restart.
 
-The key grants access to everything shared with that account. Git ignores the plain key and `.env`; only the SOPS-encrypted `secrets/service-account.enc.json` may be committed.
-
-```sh
-export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt
-# after replacing the key
-sops encrypt --filename-override secrets/service-account.enc.json secrets/service-account.json > secrets/service-account.enc.json
-# on a new machine
-(umask 077; sops decrypt secrets/service-account.enc.json > secrets/service-account.json)
-```
+The key grants access to everything shared with that account. `secrets/` and `.env` are ignored by git.
 
 Subfolders appear in the menu. A folder includes everything below it. Pictures in a top-level folder called `Icons` become map icons: `Anna.jpg` is used for Anna. Videos play muted, and only their first minute. Originals in Drive are never changed.
 
@@ -43,8 +35,12 @@ Put the server behind HTTPS before using it outside your home: passwords and loc
 
 ## Connect phones with OwnTracks
 
-1. Add a line such as `PHONE_ANNA=<password>` to `.env` for each phone, each with its own password, and restart.
+1. List the phones in `.env`, each with its own password, as in `PHONES=anna:<password>, ben:<password>`, and restart.
 2. Install OwnTracks on the phone and allow location access **always**. On Android, also exempt it from battery optimization.
 3. In its connection settings choose mode **HTTP**, URL `https://<your address>/owntracks`, username `anna` and that password. Leave the encryption key empty.
 
-A phone can only report its own position, not see anything. Positions live in `data/tracks.json` and are deleted after 24 hours. Removing the line deletes that phone's path at the next save.
+A phone can only report its own position, not see anything. Positions live in `data/tracks.json` and are deleted after 24 hours. Removing a phone from the list deletes its path at the next save.
+
+## Deployment
+
+Pushing to `main` builds an arm64 image. `manuellerchner.de-deploy` runs it on the Raspberry Pi and holds the settings, encrypted with SOPS, in `secrets/family-frame.env`. Photos and positions are stored in `STORAGE_DIR`; nothing there needs a backup.

@@ -1,4 +1,4 @@
-import { createWriteStream, readFileSync } from 'node:fs';
+import { createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { JWT } from 'google-auth-library';
 
@@ -7,7 +7,7 @@ const FOLDER = 'application/vnd.google-apps.folder';
 
 // A media source has list() -> [{ id, version, name, kind, folders, taken }] and download(id, file).
 // kind is 'photo' or 'video'; folders is the path below the root, outermost first.
-export function driveSource({ folderId, credentialsFile, request = authorizedRequest(credentialsFile) }) {
+export function driveSource({ folderId, credentials, request = authorizedRequest(credentials) }) {
   async function children(parentId) {
     const files = [];
     let pageToken;
@@ -71,8 +71,7 @@ export function driveSource({ folderId, credentialsFile, request = authorizedReq
   };
 }
 
-function authorizedRequest(credentialsFile) {
-  const { client_email: email, private_key: key } = JSON.parse(readFileSync(credentialsFile, 'utf8'));
+function authorizedRequest({ client_email: email, private_key: key }) {
   const client = new JWT({ email, key, scopes: ['https://www.googleapis.com/auth/drive.readonly'] });
   return (options) => client.request({ timeout: 60_000, ...options });
 }

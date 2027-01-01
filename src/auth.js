@@ -9,17 +9,27 @@ const digest = (text) => createHash('sha256').update(text).digest();
 // Hashing first gives equal lengths, which timingSafeEqual requires.
 const sameSecret = (a, b) => timingSafeEqual(digest(a), digest(b));
 
+function failureLimit(now) {
+  const failures = new Map();
+  return {
+    isBlocked(key) {
+      for (const [other, { since }] of failures) {
+        if (now() - since > FAILURE_WINDOW_MS) failures.delete(other);
+      }
+      return (failures.get(key)?.count ?? 0) >= MAX_FAILURES;
+    },
+    add(key) {
+      const { count, since } = failures.get(key) ?? { count: 0, since: now() };
+      failures.set(key, { count: count + 1, since });
+    },
+    clear: (key) => failures.delete(key),
+  };
+}
+
 // Sessions are signed with the password itself, so changing it logs every device out.
 export function familyLogin({ password, now = Date.now }) {
-  const failures = new Map();
+  const limit = failureLimit(now);
   const sign = (expires) => createHmac('sha256', password).update(`session:${expires}`).digest('hex');
-
-  function recentFailures(client) {
-    for (const [key, entry] of failures) {
-      if (now() - entry.since > FAILURE_WINDOW_MS) failures.delete(key);
-    }
-    return failures.get(client)?.count ?? 0;
-  }
 
   return {
     hasSession(req) {
@@ -30,13 +40,12 @@ export function familyLogin({ password, now = Date.now }) {
     // Returns { cookie }, or { status } with 401 for a wrong password and 429 after too many.
     attempt(req, candidate) {
       const client = clientOf(req);
-      const count = recentFailures(client);
-      if (count >= MAX_FAILURES) return { status: 429 };
+      if (limit.isBlocked(client)) return { status: 429 };
       if (!sameSecret(candidate, password)) {
-        failures.set(client, { count: count + 1, since: failures.get(client)?.since ?? now() });
+        limit.add(client);
         return { status: 401 };
       }
-      failures.delete(client);
+      limit.clear(client);
       const expires = Math.floor(now() / 1000) + SESSION_SECONDS;
       const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
       return {
@@ -51,12 +60,26 @@ function clientOf(req) {
   return req.headers['x-forwarded-for']?.split(',').at(-1).trim() || req.socket.remoteAddress;
 }
 
-// Returns the phone whose username and password the request carries, or null.
-// No lockout: it would let strangers stop a phone from reporting. Long passwords are enforced instead.
-export function phoneOf(req, phones) {
-  const encoded = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(req.headers.authorization ?? '');
-  if (!encoded) return null;
-  const [, user, password] = /^([^:]*):(.*)$/s.exec(Buffer.from(encoded[1], 'base64').toString()) ?? [];
-  const phone = phones.find((candidate) => candidate.user === user?.toLowerCase());
-  return phone && sameSecret(password, phone.password) ? phone : null;
+// Phones send their username and password with every position.
+export function phoneLogin({ phones, now = Date.now }) {
+  const limit = failureLimit(now);
+  return {
+    // Returns { phone }, or { status } with 401 for wrong credentials and 429 after too many.
+    attempt(req) {
+      const encoded = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(req.headers.authorization ?? '');
+      if (!encoded) return { status: 401 };
+      const [, name, password] = /^([^:]*):(.*)$/s.exec(Buffer.from(encoded[1], 'base64').toString()) ?? [];
+      const phone = phones.find(({ user }) => user === name?.toLowerCase());
+      if (!phone) return { status: 401 };
+      // Counted per phone and address: neither a stranger nor one misconfigured phone blocks the others.
+      const key = `${phone.user} ${clientOf(req)}`;
+      if (limit.isBlocked(key)) return { status: 429 };
+      if (!sameSecret(password, phone.password)) {
+        limit.add(key);
+        return { status: 401 };
+      }
+      limit.clear(key);
+      return { phone };
+    },
+  };
 }

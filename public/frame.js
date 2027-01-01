@@ -9,6 +9,8 @@
   var sleepScreen = document.getElementById('sleep');
   var settings = window.createSettings();
   var media = [];
+  var version = null;
+  var syncTimer = null;
   var asleep = false;
   var sleepUntilTapped = false;
   var awakeUntil = 0;
@@ -34,6 +36,13 @@
       settings.set(name, value);
       if (name === 'videos') updateSlideshow();
       checkSleep();
+    },
+    sync: function () {
+      menu.showSync({ running: true });
+      var request = new XMLHttpRequest();
+      request.open('POST', '/api/sync');
+      request.onloadend = refreshMedia;
+      request.send();
     },
     sleep: function () {
       sleepUntilTapped = true;
@@ -81,7 +90,10 @@
     if (changed && values.resetMinutes && Date.now() - lastTouch >= values.resetMinutes * 60000) show('mixed', []);
   }
 
-  function openMenu() { menu.open(playable()); }
+  function openMenu() {
+    menu.open(playable());
+    refreshMedia();
+  }
 
   function onLongPress(element, action) {
     var timer = null;
@@ -168,8 +180,14 @@
 
   function refreshMedia() {
     getJson('/api/media', function (data) {
-      media = data;
+      if (version && version !== data.version) location.reload();
+      version = data.version;
+      media = data.items;
+      menu.showSync(data.sync);
       updateSlideshow();
+      // Follows a sync closely, so new photos and the status appear as they come.
+      clearTimeout(syncTimer);
+      if (data.sync.running) syncTimer = setTimeout(refreshMedia, 2000);
     });
   }
 

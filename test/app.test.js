@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createApp } from '../src/app.js';
-import { familyLogin } from '../src/auth.js';
+import { familyLogin, phoneLogin } from '../src/auth.js';
 import { openTracks } from '../src/tracks.js';
 
 const PASSWORD = 'test-family-password';
@@ -20,8 +20,11 @@ async function setup(t) {
   const directory = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
   const file = path.join(directory, 'tracks.json');
   const tracks = await openTracks({ file, phones });
+  const library = {
+    syncs: 0, items: () => [], iconOf: () => null, syncStatus: () => ({}), sync: async () => { library.syncs += 1; },
+  };
   const app = createApp({
-    library: { items: () => [], iconOf: () => null }, locations: tracks, cacheDir: directory, login: familyLogin({ password: PASSWORD }), phones, tracks,
+    library, locations: tracks, cacheDir: directory, login: familyLogin({ password: PASSWORD }), phoneLogin: phoneLogin({ phones }), tracks,
   });
   await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
   t.after(async () => {
@@ -37,7 +40,8 @@ async function setup(t) {
   const report = (message, headers = basic('anna', phones[0].password)) => fetch(`${url}/owntracks`, {
     method: 'POST', headers, body: typeof message === 'string' ? message : JSON.stringify(message),
   });
-  return { file, tracks, get, logIn, report };
+  const sync = (headers) => fetch(`${url}/api/sync`, { method: 'POST', headers });
+  return { file, library, tracks, get, logIn, report, sync };
 }
 
 test('without a session only the login page is served', async (t) => {
@@ -132,7 +136,7 @@ test('removing a phone deletes its saved path', async (t) => {
 });
 
 test('without a password, forwarded requests are refused', async (t) => {
-  const app = createApp({ library: { items: () => [] }, locations: null, cacheDir: '' });
+  const app = createApp({ library: { items: () => [], syncStatus: () => ({}) }, locations: null, cacheDir: '' });
   await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
   t.after(() => {
     app.closeAllConnections();
@@ -141,4 +145,23 @@ test('without a password, forwarded requests are refused', async (t) => {
   const url = `http://127.0.0.1:${app.address().port}/api/media`;
   assert.equal((await fetch(url)).status, 200);
   assert.equal((await fetch(url, { headers: { 'x-forwarded-for': '1.1.1.1' } })).status, 403);
+});
+
+test('only a logged-in device can start a sync', async (t) => {
+  const { library, logIn, sync } = await setup(t);
+  assert.equal((await sync(basic('anna', phones[0].password))).status, 401);
+  assert.equal(library.syncs, 0);
+  const cookie = (await logIn(PASSWORD)).headers.get('set-cookie').split(';')[0];
+  assert.equal((await sync({ cookie })).status, 202);
+  assert.equal(library.syncs, 1);
+});
+
+test('guessing a phone password is limited, without blocking that phone elsewhere or other phones', async (t) => {
+  const { report } = await setup(t);
+  const from = (address, user, password) => ({ ...basic(user, password), 'x-forwarded-for': address });
+  for (let i = 0; i < 5; i += 1) await report(at(seconds()), from('1.1.1.1', 'anna', `guess-${i}`));
+  const status = async (...args) => (await report(at(seconds()), from(...args))).status;
+  assert.equal(await status('1.1.1.1', 'anna', phones[0].password), 429);
+  assert.equal(await status('2.2.2.2', 'anna', phones[0].password), 200);
+  assert.equal(await status('1.1.1.1', 'ben', phones[1].password), 200);
 });

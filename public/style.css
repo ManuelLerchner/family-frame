@@ -50,6 +50,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color:
 #settings { columns: 2 280px; column-gap: 32px; }
 .setting { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-bottom: 8px; font-size: 18px; break-inside: avoid; }
 .setting select { min-height: 44px; margin-left: 12px; padding: 0 10px; border: 1px solid #6b4a1f; border-radius: 8px; background: #f3e6c4; color: #2a1d14; font: inherit; }
+#menu #sync-now { flex: none; min-height: 44px; margin-left: 12px; padding: 0 18px; font-size: 18px; }
+#sync-now:disabled { opacity: .5; }
 .actions { display: flex; margin: 8px -6px 0; }
 #menu .actions button { flex: 1; min-height: 52px; margin: 0 6px; font-size: 18px; }
 @media (max-width: 520px) { #menu .card { flex-basis: calc(50% - 12px); } }
