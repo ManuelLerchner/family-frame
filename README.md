@@ -44,3 +44,5 @@ A phone can only report its own position, not see anything. Positions live in `d
 ## Deployment
 
 Pushing to `main` builds an arm64 image. `manuellerchner.de-deploy` runs it on the Raspberry Pi and holds the settings, encrypted with SOPS, in `secrets/family-frame.env`. Photos and positions are stored in `STORAGE_DIR`; nothing there needs a backup.
+
+Logs are one JSON object per line, for example `{"level":"info","event":"sync_finished","total":9}`. They never contain coordinates. The Grafana dashboard lives in the deploy repo and depends on the event names.

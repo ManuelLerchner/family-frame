@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { driveSource } from './drive-source.js';
 import { openLibrary } from './library.js';
 import { localSource } from './local-source.js';
+import { log } from './log.js';
 import { demoLocations } from './locations.js';
 import { openTracks } from './tracks.js';
 
@@ -22,23 +23,19 @@ const demo = config.phones.length === 0 && !config.familyPassword;
 const library = await openLibrary({ source, cacheDir });
 
 async function sync() {
-  try {
-    const { total, added, failed } = await library.sync();
-    console.log(`Synced: ${total} photos and videos, ${added} new, ${failed} failed`);
-  } catch (error) {
-    console.error(`Sync failed, still showing ${library.items().length} cached items: ${error.message}`);
-  }
+  // The library logs failures; the frame goes on with its cached photos.
+  await library.sync().catch(() => {});
   setTimeout(sync, config.syncMinutes * 60_000);
 }
 
 // Saved in intervals rather than per position, to spare the Pi's SD card.
 setInterval(() => {
-  tracks.save().catch((error) => console.error(`Could not save positions: ${error.message}`));
+  tracks.save().catch((error) => log.error('positions_not_saved', { reason: error.message }));
 }, SAVE_TRACKS_MS);
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     tracks.save().then(() => process.exit(0), (error) => {
-      console.error(`Could not save positions: ${error.message}`);
+      log.error('positions_not_saved', { reason: error.message });
       process.exit(1);
     });
   });
@@ -53,6 +50,8 @@ createApp({
   tracks,
 })
   .listen(config.port, config.host, () => {
-    console.log(`Family Frame on http://${config.host}:${config.port} (${config.driveFolderId ? 'Google Drive' : 'samples'})`);
+    log.info('started', {
+      url: `http://${config.host}:${config.port}`, source: config.driveFolderId ? 'drive' : 'samples', phones: config.phones.length,
+    });
     sync();
   });

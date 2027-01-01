@@ -23,8 +23,11 @@ async function setup(t) {
   const library = {
     syncs: 0, items: () => [], iconOf: () => null, syncStatus: () => ({}), sync: async () => { library.syncs += 1; },
   };
+  const logged = [];
+  const write = (event, fields) => logged.push({ event, ...fields });
+  const log = { info: write, warn: write, error: write };
   const app = createApp({
-    library, locations: tracks, cacheDir: directory, login: familyLogin({ password: PASSWORD }), phoneLogin: phoneLogin({ phones }), tracks,
+    library, locations: tracks, cacheDir: directory, login: familyLogin({ password: PASSWORD }), phoneLogin: phoneLogin({ phones }), tracks, log,
   });
   await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
   t.after(async () => {
@@ -41,7 +44,7 @@ async function setup(t) {
     method: 'POST', headers, body: typeof message === 'string' ? message : JSON.stringify(message),
   });
   const sync = (headers) => fetch(`${url}/api/sync`, { method: 'POST', headers });
-  return { file, library, tracks, get, logIn, report, sync };
+  return { file, library, logged, tracks, get, logIn, report, sync };
 }
 
 test('without a session only the login page is served', async (t) => {
@@ -164,4 +167,18 @@ test('guessing a phone password is limited, without blocking that phone elsewher
   assert.equal(await status('1.1.1.1', 'anna', phones[0].password), 429);
   assert.equal(await status('2.2.2.2', 'anna', phones[0].password), 200);
   assert.equal(await status('1.1.1.1', 'ben', phones[1].password), 200);
+});
+
+test('logs phone activity without coordinates or passwords', async (t) => {
+  const { logged, report } = await setup(t);
+  await report(at(seconds(), { batt: 42, acc: 12 }));
+  await report(at(seconds(), { lat: 91 }));
+  await report(at(seconds()), basic('ben', 'wrong-password'));
+  await report(at(seconds()), basic('stranger', 'wrong-password'));
+  assert.deepEqual(logged, [
+    { event: 'position_stored', phone: 'anna', battery: 42, accuracy: 12 },
+    { event: 'position_ignored', phone: 'anna' },
+    { event: 'phone_rejected', status: 401, phone: 'ben' },
+    { event: 'phone_rejected', status: 401 },
+  ]);
 });

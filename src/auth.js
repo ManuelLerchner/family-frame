@@ -64,7 +64,8 @@ function clientOf(req) {
 export function phoneLogin({ phones, now = Date.now }) {
   const limit = failureLimit(now);
   return {
-    // Returns { phone }, or { status } with 401 for wrong credentials and 429 after too many.
+    // Returns { phone }, or { status } with 401 for wrong credentials and 429 after too many,
+    // plus { user } if that phone exists.
     attempt(req) {
       const encoded = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(req.headers.authorization ?? '');
       if (!encoded) return { status: 401 };
@@ -73,10 +74,10 @@ export function phoneLogin({ phones, now = Date.now }) {
       if (!phone) return { status: 401 };
       // Counted per phone and address: neither a stranger nor one misconfigured phone blocks the others.
       const key = `${phone.user} ${clientOf(req)}`;
-      if (limit.isBlocked(key)) return { status: 429 };
+      if (limit.isBlocked(key)) return { status: 429, user: phone.user };
       if (!sameSecret(password, phone.password)) {
         limit.add(key);
-        return { status: 401 };
+        return { status: 401, user: phone.user };
       }
       limit.clear(key);
       return { phone };

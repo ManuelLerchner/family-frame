@@ -3,6 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
+import { log as defaultLog } from './log.js';
 
 const PUBLIC_DIR = path.join(import.meta.dirname, '../public');
 const LEAFLET_DIR = path.join(import.meta.dirname, '../node_modules/leaflet/dist');
@@ -24,10 +25,11 @@ const PAGES = new Map([
 ]);
 
 // Without `login` everything is open. `phoneLogin` only allows reporting positions to `tracks`, never reading.
-export function createApp({ library, locations, cacheDir, login = null, phoneLogin = null, tracks = null }) {
+export function createApp({ library, locations, cacheDir, login = null, phoneLogin = null, tracks = null, log = defaultLog }) {
   async function receivePosition(req, res) {
-    const { phone, status } = phoneLogin.attempt(req);
+    const { phone, status, user } = phoneLogin.attempt(req);
     if (!phone) {
+      log.warn('phone_rejected', { status, ...(user && { phone: user }) });
       res.setHeader('www-authenticate', 'Basic realm="OwnTracks"');
       return send(res, status, status === 429 ? 'Too many attempts' : 'Wrong username or password');
     }
@@ -40,7 +42,15 @@ export function createApp({ library, locations, cacheDir, login = null, phoneLog
     } catch {
       return send(res, 400, 'Invalid JSON');
     }
-    tracks.record(phone.user, message);
+    if (message?._type === 'location') {
+      const stored = tracks.record(phone.user, message);
+      const { batt: battery, acc: accuracy } = message;
+      log.info(stored ? 'position_stored' : 'position_ignored', {
+        phone: phone.user,
+        ...(Number.isFinite(battery) && { battery }),
+        ...(Number.isFinite(accuracy) && { accuracy }),
+      });
+    }
     // Unusable positions count as received too; otherwise the phone would resend them forever.
     return sendJson(res, []);
   }
@@ -50,8 +60,10 @@ export function createApp({ library, locations, cacheDir, login = null, phoneLog
     if (body === null) return send(res, 413, 'Too large');
     const { cookie, status } = login.attempt(req, new URLSearchParams(body).get('password') ?? '');
     if (!cookie) {
+      log.warn('login_rejected', { status });
       return sendLoginPage(res, status, status === 429 ? 'Too many attempts. Try again in 15 minutes.' : 'Wrong password.');
     }
+    log.info('login');
     res.writeHead(303, { location: '/', 'set-cookie': cookie, 'cache-control': 'no-store' });
     return res.end();
   }
@@ -67,7 +79,7 @@ export function createApp({ library, locations, cacheDir, login = null, phoneLog
     }
     if (req.method === 'POST' && pathname === '/api/sync') {
       // Not awaited: converting videos can take minutes. The page follows the status in /api/media.
-      library.sync().catch((error) => console.error(`Sync failed: ${error.message}`));
+      library.sync().catch(() => { /* logged by the library and shown as the status */ });
       return send(res, 202, 'Syncing');
     }
     if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
@@ -96,7 +108,7 @@ export function createApp({ library, locations, cacheDir, login = null, phoneLog
 
   return createServer((req, res) => {
     handle(req, res).catch((error) => {
-      console.error(error);
+      log.error('request_failed', { path: req.url.split('?')[0], reason: error.stack });
       if (!res.headersSent) send(res, 500, 'Internal error');
       else res.destroy();
     });

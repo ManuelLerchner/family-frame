@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { log as defaultLog } from './log.js';
 import { EXTENSION, prepare as prepareForTablet } from './prepare.js';
 
 const keyOf = ({ id, version, kind }) => createHash('sha256').update(`${id}\0${version}\0${kind}`).digest('hex').slice(0, 32);
@@ -13,7 +14,7 @@ function withIcons(item) {
   return isIcon ? { ...item, kind: 'icon' } : item;
 }
 
-export async function openLibrary({ source, cacheDir, prepare = prepareForTablet, log = console, now = Date.now }) {
+export async function openLibrary({ source, cacheDir, prepare = prepareForTablet, log = defaultLog, now = Date.now }) {
   await mkdir(cacheDir, { recursive: true });
   const manifestFile = path.join(cacheDir, 'manifest.json');
   let items = await readManifest(manifestFile);
@@ -62,15 +63,17 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
         next.push({ ...cached.get(key), ...details });
         continue;
       }
+      const started = now();
       try {
         if (unreadable.has(key)) throw new Error('unreadable, restart to retry');
         next.push({ ...details, ...await add(listed, key) });
         added += 1;
+        log.info('file_added', { kind, seconds: (now() - started) / 1000 });
         // Lets a long first import appear on the tablet one by one.
         items = [...items, next.at(-1)];
       } catch (error) {
         failed += 1;
-        log.error(`Skipped ${listed.name}: ${error.message}`);
+        log.warn('file_skipped', { kind, name, reason: error.message });
         if (previousById.has(id)) next.push(previousById.get(id));
       }
     }
@@ -90,13 +93,16 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
       return items.find((item) => item.kind === 'icon' && named(item)) ?? null;
     },
     sync() {
+      const started = now();
       running ??= syncOnce()
         .then((result) => {
           syncedAt = now();
           failed = false;
+          log.info('sync_finished', { ...result, seconds: (syncedAt - started) / 1000 });
           return result;
         }, (error) => {
           failed = true;
+          log.error('sync_failed', { reason: error.message });
           throw error;
         })
         .finally(() => { running = null; });

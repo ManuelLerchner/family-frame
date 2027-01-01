@@ -11,7 +11,7 @@ const prepare = async ({ output }) => {
   return { width: 4, height: 3 };
 };
 const item = (id, version = '1') => ({ id, version, name: id, kind: 'photo', folders: [], taken: null });
-const quiet = { error() {} };
+const quiet = { info() {}, warn() {}, error() {} };
 
 async function setup(t) {
   const cacheDir = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
