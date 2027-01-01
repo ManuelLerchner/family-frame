@@ -62,8 +62,8 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
         next.push({ ...details, ...await add(listed, key) });
         added += 1;
         log.info('file_added', { kind, seconds: (now() - started) / 1000 });
-        // Lets a long first import appear on the tablet one by one.
-        items = [...items, next.at(-1)];
+        // Lets a long import appear on the tablet one by one, and continue after a restart.
+        await save([...items, next.at(-1)]);
       } catch (error) {
         unusable.push({ name, reason: error.message });
         log.warn('file_skipped', { kind, name, reason: error.message });

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { readFile, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import heicConvert from 'heic-convert';
+import { Worker } from 'node:worker_threads';
 import sharp from 'sharp';
 
 const run = promisify(execFile);
@@ -22,10 +22,8 @@ export function prepare({ kind, input, output }) {
 
 async function preparePhoto(input, output) {
   const original = await readFile(input);
-  const readable = isHeic(original)
-    ? Buffer.from(await heicConvert({ buffer: original, format: 'JPEG', quality: 0.92 }))
-    : original;
-  const { width, height } = await sharp(readable)
+  const readable = isHeic(original) ? await decodeHeic(original) : sharp(original);
+  const { width, height } = await readable
     .rotate()
     .resize(PHOTO_SIZE)
     .flatten({ background: '#fff' })
@@ -33,6 +31,16 @@ async function preparePhoto(input, output) {
     .toFile(`${output}.jpg`);
   await writeBackdrop(`${output}.jpg`, output);
   return { width, height };
+}
+
+// Takes seconds on a Raspberry Pi. In the main thread, the site would not answer until it is done.
+function decodeHeic(buffer) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./heic-worker.js', import.meta.url), { workerData: buffer });
+    worker.once('message', ({ data, width, height }) => resolve(sharp(data, { raw: { width, height, channels: 4 } })));
+    worker.once('error', reject);
+    worker.once('exit', () => reject(new Error('the HEIC decoder stopped')));
+  });
 }
 
 // Phones record formats such as HEVC that old tablets cannot play, so every video becomes H.264.

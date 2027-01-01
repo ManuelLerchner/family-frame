@@ -69,6 +69,29 @@ test('moving a file to another folder does not download it again', async (t) => 
   assert.deepEqual(library.items()[0].folders, ['Holiday']);
 });
 
+test('an interrupted import continues where it stopped', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = [item('a'), item('b')];
+  const { download } = source;
+  let stopped;
+  const reachedSecond = new Promise((resolve) => {
+    source.download = (id, file) => {
+      if (id === 'a') return download(id, file);
+      resolve();
+      return new Promise((_, reject) => { stopped = reject; });
+    };
+  });
+  const interrupted = (await open()).sync();
+  await reachedSecond;
+  source.download = download;
+  const restarted = await open();
+  assert.equal(restarted.items().length, 1);
+  await restarted.sync();
+  assert.deepEqual(source.downloads, ['a', 'b']);
+  stopped(new Error('stopped'));
+  await interrupted;
+});
+
 test('reports when the last successful sync was, even after a failed one', async (t) => {
   const { source, open } = await setup(t);
   let time = 0;
