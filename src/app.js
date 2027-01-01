@@ -1,0 +1,150 @@
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { pipeline } from 'node:stream';
+import { phoneOf } from './auth.js';
+
+const PUBLIC_DIR = path.join(import.meta.dirname, '../public');
+const LEAFLET_DIR = path.join(import.meta.dirname, '../node_modules/leaflet/dist');
+const MAX_BODY_BYTES = 64 * 1024;
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.mp4': 'video/mp4',
+};
+const PAGES = new Map([
+  ['/', path.join(PUBLIC_DIR, 'index.html')],
+  ...['frame.js', 'settings.js', 'menu.js', 'slideshow.js', 'map.js', 'style.css']
+    .map((name) => [`/${name}`, path.join(PUBLIC_DIR, name)]),
+  ...['leaflet.js', 'leaflet.css'].map((name) => [`/${name}`, path.join(LEAFLET_DIR, name)]),
+]);
+
+// Without `login` everything is open. `phones` may only report positions to `tracks`, never read.
+export function createApp({ library, locations, cacheDir, login = null, phones = [], tracks = null }) {
+  async function receivePosition(req, res) {
+    const phone = phoneOf(req, phones);
+    if (!phone) {
+      res.setHeader('www-authenticate', 'Basic realm="OwnTracks"');
+      return send(res, 401, 'Wrong username or password');
+    }
+    const body = await readBody(req);
+    if (body === null) return send(res, 413, 'Too large');
+    let message = null;
+    try {
+      // OwnTracks sends empty bodies for some events.
+      if (body) message = JSON.parse(body);
+    } catch {
+      return send(res, 400, 'Invalid JSON');
+    }
+    tracks.record(phone.user, message);
+    // Unusable positions count as received too; otherwise the phone would resend them forever.
+    return sendJson(res, []);
+  }
+
+  async function logIn(req, res) {
+    const body = await readBody(req);
+    if (body === null) return send(res, 413, 'Too large');
+    const { cookie, status } = login.attempt(req, new URLSearchParams(body).get('password') ?? '');
+    if (!cookie) {
+      return sendLoginPage(res, status, status === 429 ? 'Too many attempts. Try again in 15 minutes.' : 'Wrong password.');
+    }
+    res.writeHead(303, { location: '/', 'set-cookie': cookie, 'cache-control': 'no-store' });
+    return res.end();
+  }
+
+  async function handle(req, res) {
+    const { pathname } = new URL(req.url, 'http://localhost');
+    if (req.method === 'POST' && pathname === '/owntracks') return receivePosition(req, res);
+    if (req.method === 'POST' && pathname === '/login' && login) return logIn(req, res);
+    if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
+    // A tunnel or proxy makes this public even when the server listens on localhost only.
+    if (!login && req.headers['x-forwarded-for']) return send(res, 403, 'Set FAMILY_PASSWORD first');
+    if (login && !login.hasSession(req)) {
+      return pathname === '/' ? sendLoginPage(res, 200) : send(res, 401, 'Log in first');
+    }
+
+    if (pathname === '/api/media') {
+      return sendJson(res, library.items().map(({ kind, folders, taken, width, height, file, backdrop }) => ({
+        kind, folders, taken, width, height, url: `/media/${file}`, backdrop: `/media/${backdrop}`,
+      })));
+    }
+    if (pathname === '/api/locations') {
+      const people = await locations.current();
+      return sendJson(res, people.map((person) => {
+        const icon = library.iconOf(person.name);
+        return { ...person, icon: icon && `/media/${icon.file}` };
+      }));
+    }
+
+    const media = /^\/media\/([0-9a-f]{32}(?:\.jpg|\.mp4|-bg\.jpg))$/.exec(pathname);
+    if (media) {
+      return sendFile(req, res, path.join(cacheDir, media[1]), 'private, max-age=31536000, immutable');
+    }
+    if (PAGES.has(pathname)) return sendFile(req, res, PAGES.get(pathname), 'private, no-cache');
+    return send(res, 404, 'Not found');
+  }
+
+  return createServer((req, res) => {
+    handle(req, res).catch((error) => {
+      console.error(error);
+      if (!res.headersSent) send(res, 500, 'Internal error');
+      else res.destroy();
+    });
+  });
+}
+
+function send(res, status, body, type = 'text/plain; charset=utf-8') {
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  res.end(body);
+}
+
+async function sendLoginPage(res, status, message) {
+  const page = await readFile(path.join(PUBLIC_DIR, 'login.html'), 'utf8');
+  send(res, status, page.replace('<!--message-->', message ? `<p role="alert">${message}</p>` : ''), TYPES['.html']);
+}
+
+// Returns null when the body is too large.
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+    // Reading on for a little lets the client receive the 413 instead of a broken connection.
+    else if (size > 16 * MAX_BODY_BYTES) break;
+  }
+  return size > MAX_BODY_BYTES ? null : Buffer.concat(chunks).toString();
+}
+
+const sendJson = (res, value) => send(res, 200, JSON.stringify(value), 'application/json; charset=utf-8');
+
+async function sendFile(req, res, file, cacheControl) {
+  let size;
+  try {
+    ({ size } = await stat(file));
+  } catch (error) {
+    if (error.code === 'ENOENT') return send(res, 404, 'Not found');
+    throw error;
+  }
+  const headers = {
+    'content-type': TYPES[path.extname(file)],
+    'cache-control': cacheControl,
+    'accept-ranges': 'bytes',
+    'x-content-type-options': 'nosniff',
+  };
+  // Some mobile browsers refuse to play video without range support.
+  const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+  const start = range ? Number(range[1]) : 0;
+  const end = Math.min(range?.[2] ? Number(range[2]) : size - 1, size - 1);
+  if (range && start > end) {
+    res.writeHead(416, { 'content-range': `bytes */${size}` });
+    return res.end();
+  }
+  if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`;
+  res.writeHead(range ? 206 : 200, { ...headers, 'content-length': size === 0 ? 0 : end - start + 1 });
+  if (size === 0) return res.end();
+  pipeline(createReadStream(file, { start, end }), res, () => {});
+}

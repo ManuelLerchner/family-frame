@@ -1,0 +1,46 @@
+/* No inset, aspect-ratio or flex gap: old Android WebViews lack them. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #f5ecd7; font-family: Georgia, serif; -webkit-tap-highlight-color: transparent; }
+.panel, .slide, .backdrop, .media, #menu, #sleep { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.panel { opacity: 0; visibility: hidden; transition: opacity 1.8s ease-in-out, visibility 0s 1.8s; }
+.panel.visible { opacity: 1; visibility: visible; transition: opacity 1.8s ease-in-out; }
+
+.slide { opacity: 0; overflow: hidden; transition: opacity 1.8s ease-in-out; }
+.slide.visible { opacity: 1; }
+.backdrop { background-position: center; background-size: cover; opacity: .6; }
+.media { object-fit: contain; }
+.media.fill { object-fit: cover; }
+.drift { animation-timing-function: linear; animation-fill-mode: both; will-change: transform; }
+.drift-0 { animation-name: drift-0; }
+.drift-1 { animation-name: drift-1; }
+.drift-2 { animation-name: drift-2; }
+.drift-3 { animation-name: drift-3; }
+@keyframes drift-0 { from { transform: scale(1); } to { transform: scale(1.12) translate(-2%, -2%); } }
+@keyframes drift-1 { from { transform: scale(1.12) translate(2%, 1%); } to { transform: scale(1); } }
+@keyframes drift-2 { from { transform: scale(1.08) translate(-3%, 0); } to { transform: scale(1.08) translate(3%, 0); } }
+@keyframes drift-3 { from { transform: scale(1); } to { transform: scale(1.12) translate(2%, 2%); } }
+
+#caption { position: absolute; z-index: 1; left: 24px; bottom: 22px; margin: 0; padding: 8px 16px; border-radius: 8px; background: rgba(20, 14, 9, .6); font-size: 22px; }
+#message { position: absolute; z-index: 1; top: 45%; width: 100%; margin: 0; text-align: center; font-size: 26px; }
+#caption:empty, #message:empty { display: none; }
+
+/* z-index 0 keeps Leaflet's own high layers below the caption and menu. */
+#map { z-index: 0; background: #ddd; }
+.pin { display: inline-flex; align-items: center; box-sizing: border-box; height: 44px; padding: 0 14px; border: 3px solid #fff; border-radius: 22px; box-shadow: 0 2px 6px rgba(0, 0, 0, .5); color: #fff; font: bold 17px/38px Georgia, serif; white-space: nowrap; }
+.pin.with-icon { padding-left: 0; }
+.pin img { flex: none; width: 38px; height: 38px; margin-right: 8px; border-radius: 50%; }
+#map .leaflet-control-zoom a { width: 48px; height: 48px; font-size: 26px; line-height: 48px; }
+
+#menu-button { position: absolute; z-index: 1; top: 12px; left: 12px; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 28px; background: rgba(20, 14, 9, .45); color: #f5ecd7; font-size: 26px; opacity: .6; }
+
+#menu { z-index: 2; display: none; background: rgba(0, 0, 0, .55); }
+#menu.open { display: flex; align-items: center; justify-content: center; }
+#menu-box { box-sizing: border-box; display: flex; flex-wrap: wrap; width: 760px; max-width: 94%; max-height: 92%; padding: 8px; overflow-y: auto; border-radius: 14px; background: #2a1d14; }
+.menu-column { box-sizing: border-box; flex: 1 1 300px; padding: 8px 16px; }
+#menu h2 { margin: 12px 0 8px; color: #c9a04e; font-size: 18px; font-weight: normal; }
+#menu button { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 0 0 8px; padding: 8px 14px; border: 1px solid #6b4a1f; border-radius: 8px; background: #3b2a1d; color: inherit; font: inherit; font-size: 18px; text-align: left; overflow-wrap: anywhere; }
+#menu button.active { background: #c9a04e; color: #2a1d14; }
+.setting { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-bottom: 8px; font-size: 18px; }
+.setting select { min-height: 44px; margin-left: 12px; padding: 0 10px; border: 1px solid #6b4a1f; border-radius: 8px; background: #f3e6c4; color: #2a1d14; font: inherit; }
+
+#sleep { z-index: 3; display: none; background: #000; }
+#sleep.on { display: block; }

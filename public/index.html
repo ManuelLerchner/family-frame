@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Family Frame</title>
+  <link rel="stylesheet" href="/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <section id="slides" class="panel"></section>
+  <section id="map" class="panel" aria-label="Map"></section>
+  <p id="caption"></p>
+  <p id="message">Loading…</p>
+
+  <button type="button" id="menu-button" aria-label="Menu">&#9776;</button>
+
+  <div id="menu" role="dialog" aria-label="Menu">
+    <div id="menu-box">
+      <div class="menu-column">
+        <h2>Show</h2>
+        <button type="button" data-view="map">Map: last 24 hours</button>
+        <h2>Photos</h2>
+        <div id="folders"></div>
+      </div>
+      <div class="menu-column">
+        <h2>Settings</h2>
+        <div id="settings"></div>
+        <button type="button" id="next">Next photo</button>
+        <button type="button" id="sleep-now">Sleep until tapped</button>
+        <button type="button" id="close">Close</button>
+      </div>
+    </div>
+  </div>
+  <div id="sleep"></div>
+
+  <script src="/leaflet.js"></script>
+  <script src="/settings.js"></script>
+  <script src="/menu.js"></script>
+  <script src="/slideshow.js"></script>
+  <script src="/map.js"></script>
+  <script src="/frame.js"></script>
+</body>
+</html>

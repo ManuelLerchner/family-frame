@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { createApp } from '../src/app.js';
+import { familyLogin } from '../src/auth.js';
+import { openTracks } from '../src/tracks.js';
+
+const PASSWORD = 'test-family-password';
+const phones = [
+  { user: 'anna', name: 'Anna', password: 'test-phone-password-a' },
+  { user: 'ben', name: 'Ben', password: 'test-phone-password-b' },
+];
+const seconds = () => Math.floor(Date.now() / 1000);
+const basic = (user, password) => ({ authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}` });
+const at = (tst, extra) => ({ _type: 'location', lat: 52.5, lon: 13.4, tst, ...extra });
+
+async function setup(t) {
+  const directory = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
+  const file = path.join(directory, 'tracks.json');
+  const tracks = await openTracks({ file, phones });
+  const app = createApp({
+    library: { items: () => [], iconOf: () => null }, locations: tracks, cacheDir: directory, login: familyLogin({ password: PASSWORD }), phones, tracks,
+  });
+  await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
+  t.after(async () => {
+    app.closeAllConnections();
+    app.close();
+    await rm(directory, { recursive: true });
+  });
+  const url = `http://127.0.0.1:${app.address().port}`;
+  const get = (pathname, headers) => fetch(url + pathname, { headers });
+  const logIn = (password, headers) => fetch(`${url}/login`, {
+    method: 'POST', body: new URLSearchParams({ password }), redirect: 'manual', headers,
+  });
+  const report = (message, headers = basic('anna', phones[0].password)) => fetch(`${url}/owntracks`, {
+    method: 'POST', headers, body: typeof message === 'string' ? message : JSON.stringify(message),
+  });
+  return { file, tracks, get, logIn, report };
+}
+
+test('without a session only the login page is served', async (t) => {
+  const { get } = await setup(t);
+  assert.match(await (await get('/')).text(), /Family password/);
+  for (const pathname of ['/api/media', '/api/locations', `/media/${'a'.repeat(32)}.jpg`, '/frame.js', '/login', '/nothing']) {
+    assert.equal((await get(pathname)).status, 401, pathname);
+  }
+});
+
+test('the family password opens a session, and a changed cookie does not', async (t) => {
+  const { get, logIn } = await setup(t);
+  assert.equal((await logIn('wrong')).status, 401);
+  const response = await logIn(PASSWORD, { 'x-forwarded-proto': 'https' });
+  assert.equal(response.status, 303);
+  const header = response.headers.get('set-cookie');
+  assert.match(header, /HttpOnly; SameSite=Lax; Secure$/);
+  const cookie = header.split(';')[0];
+  assert.equal((await get('/api/locations', { cookie })).status, 200);
+  const [name, expires, signature] = cookie.split(/[=.]/);
+  assert.equal((await get('/api/locations', { cookie: `${name}=${Number(expires) + 1}.${signature}` })).status, 401);
+});
+
+test('sessions end after a year and when the password changes', () => {
+  let time = Date.now();
+  const now = () => time;
+  const login = familyLogin({ password: PASSWORD, now });
+  const req = { headers: {}, socket: { remoteAddress: 'x' } };
+  const session = { headers: { cookie: login.attempt(req, PASSWORD).cookie.split(';')[0] } };
+  assert.equal(login.hasSession(session), true);
+  assert.equal(familyLogin({ password: 'another-family-password', now }).hasSession(session), false);
+  time += 366 * 24 * 3600_000;
+  assert.equal(login.hasSession(session), false);
+});
+
+test('repeated wrong passwords block that client only, even if it fakes its address', async (t) => {
+  const { logIn } = await setup(t);
+  for (let i = 0; i < 5; i += 1) await logIn('wrong', { 'x-forwarded-for': `9.9.9.${i}, 1.1.1.1` });
+  assert.equal((await logIn(PASSWORD, { 'x-forwarded-for': '8.8.8.8, 1.1.1.1' })).status, 429);
+  assert.equal((await logIn(PASSWORD, { 'x-forwarded-for': '2.2.2.2' })).status, 303);
+});
+
+test('a phone can report its position but not read anything', async (t) => {
+  const { get, report, tracks } = await setup(t);
+  const response = await report(at(seconds()));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), []);
+  assert.equal((await get('/api/locations', basic('anna', phones[0].password))).status, 401);
+  const people = await tracks.current();
+  assert.deepEqual(people.map(({ name, track }) => [name, track.length]), [['Anna', 1], ['Ben', 0]]);
+});
+
+test('wrong phone credentials are refused', async (t) => {
+  const { report, tracks } = await setup(t);
+  for (const headers of [{}, basic('anna', phones[1].password), basic('nobody', 'x'), { authorization: 'Basic !!' }]) {
+    assert.equal((await report(at(seconds()), headers)).status, 401);
+  }
+  assert.equal((await tracks.current())[0].track.length, 0);
+});
+
+test('other, unusable and oversized messages never become positions', async (t) => {
+  const { report, tracks } = await setup(t);
+  const now = seconds();
+  const ignored = ['', { _type: 'transition', lat: 1, lon: 1, tst: now }, at(now, { lat: 91 }), at(now, { lon: '13' }),
+    at(now, { acc: 5000 }), at(now + 3600), at(now - 90_000), null, [at(now)]];
+  for (const message of ignored) assert.equal((await report(message)).status, 200);
+  assert.equal((await report('{')).status, 400);
+  assert.equal((await report('x'.repeat(100_000))).status, 413);
+  assert.equal((await tracks.current())[0].track.length, 0);
+});
+
+test('late positions are sorted in, and survive a restart until 24 hours have passed', async (t) => {
+  const { file, report, tracks } = await setup(t);
+  const now = seconds();
+  for (const offset of [0, -600, -300, -300]) await report(at(now + offset));
+  await tracks.save();
+  const times = async (source) => (await source.current())[0].track.map(([, , time]) => time - now);
+  assert.deepEqual(await times(await openTracks({ file, phones })), [-600, -300, 0]);
+
+  const later = await openTracks({ file, phones, now: () => (now + 86_400 - 400) * 1000 });
+  assert.deepEqual(await times(later), [-300, 0]);
+  await later.save();
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).anna.length, 2);
+});
+
+test('removing a phone deletes its saved path', async (t) => {
+  const { file, report, tracks } = await setup(t);
+  await report(at(seconds()));
+  await tracks.save();
+  await (await openTracks({ file, phones: [phones[1]] })).save();
+  assert.deepEqual(Object.keys(JSON.parse(await readFile(file, 'utf8'))), ['ben']);
+});
+
+test('without a password, forwarded requests are refused', async (t) => {
+  const app = createApp({ library: { items: () => [] }, locations: null, cacheDir: '' });
+  await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
+  t.after(() => {
+    app.closeAllConnections();
+    app.close();
+  });
+  const url = `http://127.0.0.1:${app.address().port}/api/media`;
+  assert.equal((await fetch(url)).status, 200);
+  assert.equal((await fetch(url, { headers: { 'x-forwarded-for': '1.1.1.1' } })).status, 403);
+});

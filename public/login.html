@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Family Frame</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #1a110b; color: #f5ecd7; font: 20px Georgia, serif; }
+    body { display: flex; align-items: center; justify-content: center; }
+    form { box-sizing: border-box; width: 340px; max-width: 92%; }
+    h1 { font-size: 28px; font-weight: normal; }
+    input, button { display: block; box-sizing: border-box; width: 100%; min-height: 48px; margin: 8px 0 16px; padding: 8px 12px; border: 1px solid #6b4a1f; border-radius: 8px; font: inherit; }
+    button { background: #c9a04e; color: #2a1d14; }
+    p { color: #f0a58f; }
+  </style>
+</head>
+<body>
+  <form method="post" action="/login">
+    <h1>Family Frame</h1>
+    <!--message-->
+    <label>Family password
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button type="submit">Log in</button>
+  </form>
+</body>
+</html>

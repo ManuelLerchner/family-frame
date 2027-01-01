@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { openLibrary } from '../src/library.js';
+
+const prepare = async ({ output }) => {
+  await writeFile(`${output}.jpg`, '');
+  await writeFile(`${output}-bg.jpg`, '');
+  return { width: 4, height: 3 };
+};
+const item = (id, version = '1') => ({ id, version, name: id, kind: 'photo', folders: [], taken: null });
+const quiet = { error() {} };
+
+async function setup(t) {
+  const cacheDir = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
+  t.after(() => rm(cacheDir, { recursive: true }));
+  const source = { items: [], downloads: [], list: async () => source.items,
+    download: async (id, file) => { source.downloads.push(id); await writeFile(file, id); } };
+  const open = (options = {}) => openLibrary({ source, cacheDir, prepare, log: quiet, ...options });
+  return { cacheDir, source, open };
+}
+
+test('downloads only new or changed photos and removes deleted ones', async (t) => {
+  const { cacheDir, source, open } = await setup(t);
+  const library = await open();
+  source.items = [item('a'), item('b')];
+  await library.sync();
+  source.items = [item('a', '2')];
+  await library.sync();
+  await library.sync();
+  assert.deepEqual(source.downloads, ['a', 'b', 'a']);
+  assert.equal(library.items().length, 1);
+  assert.equal((await readdir(cacheDir)).filter((name) => name.endsWith('.jpg')).length, 2);
+});
+
+test('keeps showing cached photos after a restart when listing fails', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = [item('a')];
+  await (await open()).sync();
+  source.list = async () => { throw new Error('offline'); };
+  const restarted = await open();
+  await assert.rejects(restarted.sync(), /offline/);
+  assert.equal(restarted.items().length, 1);
+});
+
+test('an unreadable file does not block the others and is not downloaded again', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = [item('bad'), item('good')];
+  const library = await open({ prepare: async (options) => {
+    if (await readFile(options.input, 'utf8') === 'bad') throw new Error('corrupt');
+    return prepare(options);
+  } });
+  assert.deepEqual(await library.sync(), { total: 1, added: 1, failed: 1 });
+  await library.sync();
+  assert.deepEqual(source.downloads, ['bad', 'good']);
+});
+
+test('moving a file to another folder does not download it again', async (t) => {
+  const { source, open } = await setup(t);
+  const library = await open();
+  source.items = [item('a')];
+  await library.sync();
+  source.items = [{ ...item('a'), folders: ['Holiday'] }];
+  await library.sync();
+  assert.deepEqual(source.downloads, ['a']);
+  assert.deepEqual(library.items()[0].folders, ['Holiday']);
+});
+
+test('pictures in the Icons folder become icons instead of slides', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = [
+    { ...item('1'), name: 'Anna.PNG', folders: ['Icons'] },
+    { ...item('2'), name: 'Anna.jpg', folders: ['Holiday', 'Icons'] },
+  ];
+  const library = await open();
+  await library.sync();
+  assert.deepEqual(library.items().map(({ id }) => id), ['2']);
+  assert.equal(library.iconOf('anna').id, '1');
+  assert.equal(library.iconOf('Ben'), null);
+});

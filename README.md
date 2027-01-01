@@ -1,0 +1,50 @@
+# Family Frame
+
+Turns an old tablet into a photo frame. Plays photos and videos from a shared Google Drive folder, with a map in between of where everyone was in the last 24 hours. Until a phone is connected, it shows made-up people.
+
+## Try it
+
+```sh
+brew install ffmpeg   # converts videos
+npm install
+npm run samples
+npm start
+```
+
+Open <http://localhost:3000>. Tap a photo to skip it, or a name on the map to follow that person. The button in the top-left corner opens the menu: choose a folder or the map, and change the settings. Choices are saved on that device. After 15 minutes without a touch it goes back to showing everything.
+
+## Connect Google Drive
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Google Drive API**.
+2. Under **IAM & Admin → Service Accounts**, create an account. It needs no project roles.
+3. Open it, then **Keys → Add key → Create new key → JSON**. Save the file as `secrets/service-account.json`.
+4. Share the Drive folder with the service account's email address as **Viewer**.
+5. Copy `.env.example` to `.env`, set `DRIVE_FOLDER_ID`, and restart.
+
+The key grants access to everything shared with that account. Git ignores the plain key and `.env`; only the SOPS-encrypted `secrets/service-account.enc.json` may be committed.
+
+```sh
+export SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt
+# after replacing the key
+sops encrypt --filename-override secrets/service-account.enc.json secrets/service-account.json > secrets/service-account.enc.json
+# on a new machine
+(umask 077; sops decrypt secrets/service-account.enc.json > secrets/service-account.json)
+```
+
+Subfolders appear in the menu. A folder includes everything below it. Pictures in a top-level folder called `Icons` become map icons: `Anna.jpg` is used for Anna. Videos play muted, and only their first minute. Originals in Drive are never changed.
+
+The map loads its tiles from OpenStreetMap, which therefore sees which areas are shown.
+
+## Login
+
+Set `FAMILY_PASSWORD` in `.env` (at least 16 characters; `openssl rand -hex 16` makes one). Each device asks for it once and stays logged in for a year. Changing it logs every device out. Without a password, the server only starts on `127.0.0.1`.
+
+Put the server behind HTTPS before using it outside your home: passwords and locations would otherwise travel readable. The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto`, as Caddy does.
+
+## Connect phones with OwnTracks
+
+1. Add a line such as `PHONE_ANNA=<password>` to `.env` for each phone, each with its own password, and restart.
+2. Install OwnTracks on the phone and allow location access **always**. On Android, also exempt it from battery optimization.
+3. In its connection settings choose mode **HTTP**, URL `https://<your address>/owntracks`, username `anna` and that password. Leave the encryption key empty.
+
+A phone can only report its own position, not see anything. Positions live in `data/tracks.json` and are deleted after 24 hours. Removing the line deletes that phone's path at the next save.
