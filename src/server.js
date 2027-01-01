@@ -6,6 +6,9 @@ import { driveSource } from './drive-source.js';
 import { openLibrary } from './library.js';
 import { localSource } from './local-source.js';
 import { log } from './log.js';
+import { countViewers } from './viewers.js';
+
+const LOG_VIEWERS_MS = 5 * 60_000;
 
 // Each view has its own cache, so a demo address can never lead to a family photo.
 async function openView(name, { source, describe, ...libraryOptions }) {
@@ -31,8 +34,12 @@ async function sync() {
   setTimeout(sync, more ? 0 : config.syncMinutes * 60_000);
 }
 
+const viewers = countViewers();
+setInterval(() => log.info('viewers', viewers.counts()), LOG_VIEWERS_MS);
+
 createApp({
   demo,
+  viewers,
   family,
   login: family && config.familyPassword ? familyLogin({ password: config.familyPassword }) : null,
 })

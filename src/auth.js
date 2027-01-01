@@ -56,6 +56,6 @@ export function familyLogin({ password, now = Date.now }) {
 }
 
 // The last entry is the one our own proxy added; earlier ones can be made up by the client.
-function clientOf(req) {
+export function clientOf(req) {
   return req.headers['x-forwarded-for']?.split(',').at(-1).trim() || req.socket.remoteAddress;
 }

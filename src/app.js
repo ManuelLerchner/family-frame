@@ -3,7 +3,9 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
+import { clientOf } from './auth.js';
 import { log as defaultLog } from './log.js';
+import { countViewers } from './viewers.js';
 
 const PUBLIC_DIR = path.join(import.meta.dirname, '../public');
 // A tablet never reloads by itself, so the page compares this and reloads after an update.
@@ -26,7 +28,7 @@ const PAGES = new Map([
 ]);
 
 // `demo` and `family` are { library, cacheDir }, plus an optional describe() for the settings page. Visitors only ever get the demo.
-export function createApp({ demo, family = null, login = null, log = defaultLog }) {
+export function createApp({ demo, family = null, login = null, viewers = countViewers(), log = defaultLog }) {
   async function logIn(req, res) {
     const body = await readBody(req);
     if (body === null) return send(res, 413, 'Too large');
@@ -67,6 +69,8 @@ export function createApp({ demo, family = null, login = null, log = defaultLog 
     if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
 
     if (pathname === '/api/media') {
+      // Two equal tablets in one home count as one.
+      viewers.seen(isFamily ? 'family' : 'demo', `${clientOf(req)} ${req.headers['user-agent']}`);
       const items = library.items().map(({ kind, folders, taken, width, height, file, backdrop }) => ({
         kind, folders, taken, width, height, url: `/media/${file}`, backdrop: `/media/${backdrop}`,
       }));

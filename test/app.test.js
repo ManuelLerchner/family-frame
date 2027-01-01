@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { createApp } from '../src/app.js';
 import { familyLogin } from '../src/auth.js';
+import { countViewers } from '../src/viewers.js';
 
 const PASSWORD = 'test-family-password';
 const MEDIA = { demo: 'd'.repeat(32), family: 'f'.repeat(32) };
@@ -34,7 +35,9 @@ async function setup(t) {
   const logged = [];
   const write = (event, fields) => logged.push({ event, ...fields });
   const log = { info: write, warn: write, error: write };
+  const viewers = countViewers();
   const app = createApp({
+    viewers,
     ...views, login: familyLogin({ password: PASSWORD }), log,
   });
   await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
@@ -50,7 +53,7 @@ async function setup(t) {
   });
   const sync = (headers) => fetch(`${url}/api/sync`, { method: 'POST', headers });
   const focus = (body, headers) => fetch(`${url}/api/focus`, { method: 'POST', headers, body });
-  return { library: views.family.library, logged, get, logIn, sync, focus };
+  return { library: views.family.library, logged, viewers, get, logIn, sync, focus };
 }
 
 test('visitors only get the demo, the family only its own data', async (t) => {
@@ -130,6 +133,17 @@ test('only a logged-in device can ask for more of a folder', async (t) => {
   assert.equal(library.focused, null);
   assert.equal((await focus('["Holiday"]', { cookie })).status, 202);
   assert.deepEqual(library.focused, ['Holiday']);
+});
+
+test('counts visitors and family devices separately', async (t) => {
+  const { viewers, get, logIn } = await setup(t);
+  await get('/');
+  assert.deepEqual(viewers.counts(), { family: 0, demo: 0 });
+  await get('/api/media');
+  const cookie = (await logIn(PASSWORD)).headers.get('set-cookie').split(';')[0];
+  await get('/api/media', { cookie, 'x-forwarded-for': '1.1.1.1' });
+  await get('/api/media', { cookie, 'x-forwarded-for': '1.1.1.1' });
+  assert.deepEqual(viewers.counts(), { family: 1, demo: 1 });
 });
 
 test('logs logins without the password', async (t) => {
