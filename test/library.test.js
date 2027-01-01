@@ -53,7 +53,9 @@ test('an unreadable file does not block the others and is not downloaded again',
     if (await readFile(options.input, 'utf8') === 'bad') throw new Error('corrupt');
     return prepare(options);
   } });
-  assert.deepEqual(await library.sync(), { total: 2, cached: 1, added: 1, failed: 1, more: false });
+  const { bytes, ...result } = await library.sync();
+  assert.deepEqual(result, { total: 2, cached: 1, added: 1, failed: 1, more: false });
+  assert.ok(bytes > 0);
   assert.deepEqual(library.syncStatus().skipped, [{ name: 'bad', reason: 'corrupt' }]);
   await library.sync();
   assert.deepEqual([...source.downloads].sort(), ['bad', 'good']);

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { log as defaultLog } from './log.js';
 import { EXTENSION, prepare as prepareForTablet } from './prepare.js';
@@ -117,12 +117,15 @@ export async function openLibrary({
 
     await write(HISTORY, history);
     const keep = new Set([MANIFEST, HISTORY, ...items.flatMap(({ file, backdrop }) => [file, backdrop])]);
+    let bytes = 0;
     for (const name of await readdir(cacheDir)) {
-      if (!keep.has(name)) await rm(path.join(cacheDir, name), { force: true });
+      const file = path.join(cacheDir, name);
+      if (keep.has(name)) bytes += (await stat(file)).size;
+      else await rm(file, { force: true });
     }
     skipped = listing.filter(({ key }) => unreadable.has(key) || failures.has(key))
       .map(({ key, name }) => ({ name, reason: unreadable.get(key) ?? failures.get(key) }));
-    return { total: listing.length, cached: items.length, added, failed: skipped.length, more };
+    return { total: listing.length, cached: items.length, added, failed: skipped.length, bytes, more };
   }
 
   function sync() {

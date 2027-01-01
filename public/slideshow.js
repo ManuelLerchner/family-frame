@@ -1,5 +1,5 @@
 // ES5 on purpose: the tablet's browser engine may be very old.
-// hooks: { onSlide(captionText), onEmpty() }
+// hooks: { onSlide(captionText), onEmpty(), onFailure(item, reason) }
 window.createSlideshow = function (container, settings, hooks) {
   var FADE_MS = 1800;
   var HISTORY = 50;
@@ -71,7 +71,11 @@ window.createSlideshow = function (container, settings, hooks) {
         schedule(settings.values.photoSeconds);
       }
     }
-    function failed() { if (current()) schedule(2); }
+    function failed() {
+      if (!current()) return;
+      hooks.onFailure(item, media.error ? 'media error ' + media.error.code : 'could not load');
+      schedule(2);
+    }
 
     if (video) {
       // Browsers only start videos by themselves when they are muted.

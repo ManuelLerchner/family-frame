@@ -16,7 +16,7 @@ async function setup(t) {
     const library = {
       syncs: 0,
       focused: null,
-      items: () => [{ kind: 'photo', folders: [name], file: `${name}.jpg`, backdrop: `${name}-bg.jpg` }],
+      items: () => [{ kind: 'photo', name: 'Beach.jpg', folders: [name], file: `${name}.jpg`, backdrop: `${name}-bg.jpg` }],
       totals: () => [{ folders: [name], photo: 1, video: 0 }],
       focus: async (folders) => { library.focused = folders; },
       syncStatus: () => ({}),
@@ -53,7 +53,8 @@ async function setup(t) {
   });
   const sync = (headers) => fetch(`${url}/api/sync`, { method: 'POST', headers });
   const focus = (body, headers) => fetch(`${url}/api/focus`, { method: 'POST', headers, body });
-  return { library: views.family.library, logged, viewers, get, logIn, sync, focus };
+  const report = (problem, headers) => fetch(`${url}/api/problem`, { method: 'POST', headers, body: JSON.stringify(problem) });
+  return { report, library: views.family.library, logged, viewers, get, logIn, sync, focus };
 }
 
 test('visitors only get the demo, the family only its own data', async (t) => {
@@ -144,6 +145,20 @@ test('counts visitors and family devices separately', async (t) => {
   await get('/api/media', { cookie, 'x-forwarded-for': '1.1.1.1' });
   await get('/api/media', { cookie, 'x-forwarded-for': '1.1.1.1' });
   assert.deepEqual(viewers.counts(), { family: 1, demo: 1 });
+});
+
+test('logs problems of family devices only, and not endlessly', async (t) => {
+  const { logged, logIn, report } = await setup(t);
+  const problem = { kind: 'photo', url: '/media/family.jpg', reason: 'x'.repeat(500) };
+  assert.equal((await report(problem)).status, 401);
+  const cookie = (await logIn(PASSWORD)).headers.get('set-cookie').split(';')[0];
+  logged.length = 0;
+  for (const invalid of [null, {}, { kind: 'other', reason: 'x' }, { kind: 'photo', reason: 1 }]) {
+    assert.equal((await report(invalid, { cookie })).status, 400);
+  }
+  for (let i = 0; i < 40; i += 1) assert.equal((await report(problem, { cookie })).status, 202);
+  assert.equal(logged.length, 30);
+  assert.deepEqual(logged[0], { event: 'page_problem', kind: 'photo', name: 'Beach.jpg', reason: 'x'.repeat(200) });
 });
 
 test('logs logins without the password', async (t) => {

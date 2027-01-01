@@ -2,6 +2,7 @@
 (function () {
   var WAKE_MS = 5 * 60 * 1000;
   var LONG_PRESS_MS = 600;
+  var REPORT_MS = 60 * 1000;
   var LONG_PRESS_SLACK = 12;
   var caption = document.getElementById('caption');
   var message = document.getElementById('message');
@@ -12,6 +13,7 @@
   var demo = true;
   var version = null;
   var syncTimer = null;
+  var lastReport = 0;
   var asleep = false;
   var sleepUntilTapped = false;
   var awakeUntil = 0;
@@ -20,7 +22,8 @@
   var slideshow = window.createSlideshow(document.getElementById('slides'), settings, {
     onSlide: function (text) { write(text, ''); },
     // Until the first answer arrives, nobody knows whether there are photos.
-    onEmpty: function () { write('', version ? 'No photos yet' : 'Loading…'); }
+    onEmpty: function () { write('', version ? 'No photos yet' : 'Loading…'); },
+    onFailure: function (item, reason) { report({ kind: item.kind, url: item.url, reason: reason }); }
   });
   var menu = window.createMenu(settings, {
     folder: show,
@@ -47,6 +50,14 @@
     sendFocus();
     updateSlideshow();
     restart();
+  }
+
+  function report(problem) {
+    if (demo || Date.now() - lastReport < REPORT_MS) return;
+    lastReport = Date.now();
+    var request = new XMLHttpRequest();
+    request.open('POST', '/api/problem');
+    request.send(JSON.stringify(problem));
   }
 
   // The server holds only part of a large folder and fetches more of the one being watched.
@@ -205,6 +216,10 @@
   });
   document.getElementById('menu-button').addEventListener('click', openMenu);
   onLongPress(document.getElementById('slides'), openMenu);
+
+  window.addEventListener('error', function (event) {
+    report({ kind: 'script', reason: event.message + ' (' + String(event.filename).split('/').pop() + ':' + event.lineno + ')' });
+  });
 
   setInterval(refreshMedia, 30000);
   setInterval(function () {

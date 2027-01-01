@@ -11,6 +11,8 @@ const PUBLIC_DIR = path.join(import.meta.dirname, '../public');
 // A tablet never reloads by itself, so the page compares this and reloads after an update.
 const VERSION = String(Date.now());
 const MAX_BODY_BYTES = 64 * 1024;
+// A broken page must not flood the log.
+const MAX_REPORTS_PER_HOUR = 30;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -29,6 +31,20 @@ const PAGES = new Map([
 
 // `demo` and `family` are { library, cacheDir }, plus an optional describe() for the settings page. Visitors only ever get the demo.
 export function createApp({ demo, family = null, login = null, viewers = countViewers(), log = defaultLog }) {
+  let reports = [];
+
+  // Problems on a tablet are otherwise invisible: nobody sees its console.
+  function logReport(body, items) {
+    const report = parseJson(body);
+    if (!['script', 'photo', 'video'].includes(report?.kind) || typeof report.reason !== 'string') return false;
+    reports = reports.filter((time) => Date.now() - time < 3600_000);
+    if (reports.length >= MAX_REPORTS_PER_HOUR) return true;
+    reports.push(Date.now());
+    const item = items.find(({ file }) => `/media/${file}` === report.url);
+    log.warn('page_problem', { kind: report.kind, ...(item && { name: item.name }), reason: report.reason.slice(0, 200) });
+    return true;
+  }
+
   async function logIn(req, res) {
     const body = await readBody(req);
     if (body === null) return send(res, 413, 'Too large');
@@ -65,6 +81,11 @@ export function createApp({ demo, family = null, login = null, viewers = countVi
       if (!folders) return send(res, 400, 'Expected a list of folder names');
       library.focus(folders).catch(() => { /* as above */ });
       return send(res, 202, 'Fetching');
+    }
+    if (req.method === 'POST' && pathname === '/api/problem') {
+      if (!isFamily) return send(res, 401, 'Log in first');
+      const understood = logReport(await readBody(req), library.items());
+      return send(res, understood ? 202 : 400, understood ? 'Noted' : 'Expected a kind and a reason');
     }
     if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
 
@@ -126,13 +147,17 @@ async function readBody(req) {
   return size > MAX_BODY_BYTES ? null : Buffer.concat(chunks).toString();
 }
 
-function parseFolders(body) {
+function parseJson(body) {
   try {
-    const folders = JSON.parse(body);
-    return Array.isArray(folders) && folders.every((name) => typeof name === 'string') ? folders : null;
+    return JSON.parse(body);
   } catch {
     return null;
   }
+}
+
+function parseFolders(body) {
+  const folders = parseJson(body);
+  return Array.isArray(folders) && folders.every((name) => typeof name === 'string') ? folders : null;
 }
 
 const sendJson = (res, value) => send(res, 200, JSON.stringify(value), 'application/json; charset=utf-8');
