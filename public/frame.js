@@ -1,6 +1,8 @@
 // ES5 on purpose: the tablet's browser engine may be very old.
 (function () {
   var WAKE_MS = 5 * 60 * 1000;
+  var LONG_PRESS_MS = 600;
+  var LONG_PRESS_SLACK = 12;
   var panels = ['slides', 'map'];
   var caption = document.getElementById('caption');
   var message = document.getElementById('message');
@@ -79,6 +81,60 @@
     if (changed && values.resetMinutes && Date.now() - lastTouch >= values.resetMinutes * 60000) show('mixed', []);
   }
 
+  function openMenu() { menu.open(playable()); }
+
+  function onLongPress(element, action) {
+    var timer = null;
+    var start = null;
+    var fired = false;
+
+    function point(event) { return event.touches ? event.touches[0] : event; }
+    function cancel() { clearTimeout(timer); }
+
+    function press(event) {
+      cancel();
+      fired = false;
+      // Two fingers are a pinch.
+      if (event.touches ? event.touches.length > 1 : event.button !== 0) return;
+      start = { x: point(event).clientX, y: point(event).clientY };
+      timer = setTimeout(function () {
+        fired = true;
+        action();
+      }, LONG_PRESS_MS);
+    }
+
+    function move(event) {
+      if (!start) return;
+      var far = Math.abs(point(event).clientX - start.x) > LONG_PRESS_SLACK
+        || Math.abs(point(event).clientY - start.y) > LONG_PRESS_SLACK;
+      if (far) cancel();
+    }
+
+    element.addEventListener('touchstart', press, { passive: true });
+    element.addEventListener('touchmove', move, { passive: true });
+    element.addEventListener('touchcancel', cancel);
+    element.addEventListener('touchend', function (event) {
+      cancel();
+      // Otherwise letting go would also count as a tap.
+      if (fired && event.cancelable) event.preventDefault();
+      fired = false;
+    });
+    element.addEventListener('mousedown', press);
+    element.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', function () {
+      cancel();
+      // The click of this same press comes first; later clicks must get through.
+      setTimeout(function () { fired = false; }, 0);
+    });
+    document.addEventListener('click', function (event) {
+      if (!fired) return;
+      fired = false;
+      event.stopPropagation();
+    }, true);
+    // The browser's own long-press menu would cover ours.
+    element.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+  }
+
   function inFolder(item, folder) {
     return folder.every(function (name, index) { return item.folders[index] === name; });
   }
@@ -130,8 +186,14 @@
     awakeUntil = Date.now() + WAKE_MS;
     checkSleep();
   });
-  document.getElementById('slides').addEventListener('click', slideshow.next);
-  document.getElementById('menu-button').addEventListener('click', function () { menu.open(playable()); });
+  document.getElementById('slides').addEventListener('click', function (event) {
+    // Skipping is the common wish, so it gets the larger area.
+    if (event.clientX < window.innerWidth / 3) slideshow.back();
+    else slideshow.next();
+  });
+  document.getElementById('menu-button').addEventListener('click', openMenu);
+  onLongPress(document.getElementById('slides'), openMenu);
+  onLongPress(document.getElementById('map'), openMenu);
 
   setInterval(refreshMedia, 30000);
   setInterval(refreshLocations, 30000);

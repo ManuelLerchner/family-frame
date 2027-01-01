@@ -2,11 +2,13 @@
 // hooks: { onSlide(captionText), hasMap(), onMap(), onEmpty() }
 window.createSlideshow = function (container, settings, hooks) {
   var FADE_MS = 1800;
+  var HISTORY = 50;
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
     'August', 'September', 'October', 'November', 'December'];
   var items = [];
   var queue = [];
-  var lastUrl = null;
+  // Most recent last, including what is on screen.
+  var shown = [];
   var sinceMap = 0;
   var running = false;
   var timer = null;
@@ -45,13 +47,21 @@ window.createSlideshow = function (container, settings, hooks) {
     }
     if (!queue.length) {
       queue = shuffled(items);
-      if (queue[0].url === lastUrl) queue.push(queue.shift());
+      if (shown.length && queue[0].url === shown[shown.length - 1].url) queue.push(queue.shift());
     }
-    lastUrl = queue[0].url;
     load(queue.shift(), turn);
   }
 
+  function back() {
+    if (!running || shown.length < 2) return;
+    turn += 1;
+    queue.unshift(shown.pop());
+    load(shown.pop(), turn);
+  }
+
   function load(item, startedTurn) {
+    shown.push(item);
+    if (shown.length > HISTORY) shown.shift();
     var video = item.kind === 'video';
     var media = document.createElement(video ? 'video' : 'img');
     var settled = false;
@@ -129,6 +139,7 @@ window.createSlideshow = function (container, settings, hooks) {
 
   return {
     next: next,
+    back: back,
     // Keeps what is on screen for longer.
     wait: function (seconds) { if (running) schedule(seconds); },
     setItems: function (list) {
@@ -140,6 +151,7 @@ window.createSlideshow = function (container, settings, hooks) {
       var fresh = list.filter(function (item) { return !known[item.url]; });
       // New uploads go first, so the family sees them soon after sharing.
       queue = shuffled(fresh).concat(queue.filter(function (item) { return wanted[item.url]; }));
+      shown = shown.filter(function (item) { return wanted[item.url]; });
       items = list;
       if (running && wasEmpty && items.length) next();
     },

@@ -4,6 +4,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color:
 .panel { opacity: 0; visibility: hidden; transition: opacity 1.8s ease-in-out, visibility 0s 1.8s; }
 .panel.visible { opacity: 1; visibility: visible; transition: opacity 1.8s ease-in-out; }
 
+.panel, .media { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; }
 .slide { opacity: 0; overflow: hidden; transition: opacity 1.8s ease-in-out; }
 .slide.visible { opacity: 1; }
 .backdrop { background-position: center; background-size: cover; opacity: .6; }
