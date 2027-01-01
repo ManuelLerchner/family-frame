@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { log as defaultLog } from './log.js';
-import { EXTENSION, prepare as prepareForTablet } from './prepare.js';
+import { describeLook, EXTENSION, prepare as prepareForTablet } from './prepare.js';
 import { createSelection } from './selection.js';
 
 const MANIFEST = 'manifest.json';
@@ -14,7 +14,7 @@ const keyOf = ({ id, version, kind }) => createHash('sha256').update(`${id}\0${v
 
 // Keeps up to `size` prepared files of the source in `cacheDir` and swaps some of them every hour.
 export async function openLibrary({
-  source, cacheDir, size = 5000, swapsPerHour = 10, prepare = prepareForTablet, log = defaultLog, now = Date.now,
+  source, cacheDir, size = 5000, swapsPerHour = 10, prepare = prepareForTablet, look = describeLook, log = defaultLog, now = Date.now,
 }) {
   await mkdir(cacheDir, { recursive: true });
   const selection = createSelection({ size, swapsPerHour, now });
@@ -55,6 +55,17 @@ export async function openLibrary({
     }
   }
 
+  // Only for spacing similar pictures, so a failure must not cost the picture.
+  const lookOf = ({ backdrop }) => look(path.join(cacheDir, backdrop)).catch(() => null);
+
+  // Files cached before looks existed.
+  async function addMissingLooks() {
+    if (items.every((item) => item.look !== undefined)) return;
+    const next = [];
+    for (const item of items) next.push(item.look === undefined ? { ...item, look: await lookOf(item) } : item);
+    await save(next);
+  }
+
   // Applies deletions, moves and renames, which need no download.
   async function refresh() {
     listing = (await source.list()).map((file) => ({ ...file, key: keyOf(file) }));
@@ -84,6 +95,7 @@ export async function openLibrary({
 
   async function syncOnce() {
     const uploads = await refresh();
+    await addMissingLooks();
     const roundEnds = now() + ROUND_MS;
     const failures = new Map();
     let added = 0;
@@ -103,6 +115,7 @@ export async function openLibrary({
       try {
         const dimensions = await add(choice.file);
         const item = { id, key, name, kind, folders, taken, file: key + EXTENSION[kind], backdrop: `${key}-bg.jpg`, since: now(), ...dimensions };
+        item.look = await lookOf(item);
         // Saved one by one, so the tablet shows each at once and an import continues after a restart.
         await save([...items.filter((old) => old.id !== id && old.key !== choice.replaces?.key), item]);
         history[key] = item.since;

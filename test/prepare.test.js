@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { prepare } from '../src/prepare.js';
+import { describeLook, prepare } from '../src/prepare.js';
 
 test('iPhone photos become JPEGs, and a broken one only fails itself', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
@@ -49,4 +49,14 @@ test('BMP pictures become JPEGs and leave nothing else behind', async (t) => {
   const [red, green, blue] = (await sharp(path.join(directory, 'photo.jpg')).stats()).channels.map(({ mean }) => mean);
   assert.ok(red > 180 && green < 70 && blue < 70);
   assert.deepEqual((await readdir(directory)).sort(), ['input.download', 'photo-bg.jpg', 'photo.jpg']);
+});
+
+test('the look tells colours and their places apart', async () => {
+  const picture = (left, right) => sharp({ create: { width: 64, height: 48, channels: 3, background: left } })
+    .composite([{ input: { create: { width: 32, height: 48, channels: 3, background: right } }, left: 32, top: 0 }]).png().toBuffer();
+  const look = await describeLook(await picture('#f00', '#00f'));
+  assert.match(look, /^[0-9a-f]{48}$/);
+  assert.equal(look.slice(0, 3), 'f00');
+  assert.equal(look.slice(9, 12), '00f');
+  assert.equal((await describeLook(await sharp({ create: { width: 8, height: 8, channels: 3, background: '#888' } }).greyscale().png().toBuffer())).length, 48);
 });

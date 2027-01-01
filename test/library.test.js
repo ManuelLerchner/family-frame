@@ -201,3 +201,21 @@ test('lowering the limit shrinks the cache', async (t) => {
   assert.equal(library.items().length, 5);
   assert.equal(source.downloads.length, 20);
 });
+
+test('describes the look of old and new files once, and a failure costs nothing', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = [item('a')];
+  await (await open({ look: async () => undefined })).sync();
+  const described = [];
+  const look = async (file) => {
+    described.push(file);
+    if (described.length === 2) throw new Error('unreadable');
+    return 'f00';
+  };
+  const library = await open({ look });
+  source.items = [item('a'), item('b')];
+  await library.sync();
+  await library.sync();
+  assert.deepEqual(library.items().map((entry) => entry.look), ['f00', null]);
+  assert.equal(described.length, 2);
+});

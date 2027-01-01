@@ -25,7 +25,7 @@ const TYPES = {
 };
 const PAGES = new Map([
   ['/', path.join(PUBLIC_DIR, 'index.html')],
-  ...['icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'frame.js', 'settings.js', 'menu.js', 'slideshow.js', 'style.css']
+  ...['icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'frame.js', 'settings.js', 'menu.js', 'order.js', 'slideshow.js', 'style.css']
     .map((name) => [`/${name}`, path.join(PUBLIC_DIR, name)]),
 ]);
 
@@ -92,8 +92,8 @@ export function createApp({ demo, family = null, login = null, viewers = countVi
     if (pathname === '/api/media') {
       // Two equal tablets in one home count as one.
       viewers.seen(isFamily ? 'family' : 'demo', `${clientOf(req)} ${req.headers['user-agent']}`);
-      const items = library.items().map(({ kind, folders, taken, width, height, file, backdrop }) => ({
-        kind, folders, taken, width, height, url: `/media/${file}`, backdrop: `/media/${backdrop}`,
+      const items = library.items().map(({ kind, folders, taken, look, width, height, file, backdrop }) => ({
+        kind, folders, taken, look, width, height, url: `/media/${file}`, backdrop: `/media/${backdrop}`,
       }));
       return sendJson(res, {
         // Differs between both views, so logging in or out also reloads the page.

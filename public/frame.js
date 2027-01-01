@@ -4,6 +4,7 @@
   var LONG_PRESS_MS = 600;
   var REPORT_MS = 60 * 1000;
   var LONG_PRESS_SLACK = 12;
+  var SHOWN_KEY = 'family-frame-shown';
   var caption = document.getElementById('caption');
   var message = document.getElementById('message');
   var sleepScreen = document.getElementById('sleep');
@@ -19,7 +20,15 @@
   var awakeUntil = 0;
   var lastTouch = Date.now();
 
-  var slideshow = window.createSlideshow(document.getElementById('slides'), settings, {
+  var order = window.createOrder({
+    load: function () {
+      try { return localStorage.getItem(SHOWN_KEY); } catch (ignored) { return null; }
+    },
+    save: function (text) {
+      try { localStorage.setItem(SHOWN_KEY, text); } catch (ignored) { /* forgotten on reload */ }
+    }
+  }, Math.random);
+  var slideshow = window.createSlideshow(document.getElementById('slides'), settings, order, {
     onSlide: function (text) { write(text, ''); },
     // Until the first answer arrives, nobody knows whether there are photos.
     onEmpty: function () { write('', version ? 'No photos yet' : 'Loading…'); },
@@ -164,7 +173,7 @@
     var all = playable();
     var chosen = all.filter(function (item) { return inFolder(item, settings.values.folder); });
     // A deleted or emptied folder falls back to everything instead of a blank screen.
-    slideshow.setItems(chosen.length ? chosen : all);
+    slideshow.setItems(chosen.length ? chosen : all, JSON.stringify([chosen.length ? settings.values.folder : [], settings.values.videos]));
   }
 
   function getJson(url, done) {

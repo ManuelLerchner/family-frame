@@ -1,11 +1,14 @@
 // ES5 on purpose: the tablet's browser engine may be very old.
+// order: from order.js, decides what comes next.
 // hooks: { onSlide(captionText), onEmpty(), onFailure(item, reason) }
-window.createSlideshow = function (container, settings, hooks) {
+window.createSlideshow = function (container, settings, order, hooks) {
   var FADE_MS = 1800;
   var HISTORY = 50;
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
     'August', 'September', 'October', 'November', 'December'];
   var items = [];
+  var view = null;
+  // Goes before the order: new uploads and what back() skipped.
   var queue = [];
   // Most recent last, including what is on screen.
   var shown = [];
@@ -37,11 +40,7 @@ window.createSlideshow = function (container, settings, hooks) {
       hooks.onEmpty();
       return;
     }
-    if (!queue.length) {
-      queue = shuffled(items);
-      if (shown.length && queue[0].url === shown[shown.length - 1].url) queue.push(queue.shift());
-    }
-    load(queue.shift(), turn);
+    load(queue.shift() || order.next(), turn);
   }
 
   function back() {
@@ -53,6 +52,7 @@ window.createSlideshow = function (container, settings, hooks) {
 
   function load(item, startedTurn) {
     shown.push(item);
+    order.shown(item);
     if (shown.length > HISTORY) shown.shift();
     var video = item.kind === 'video';
     var media = document.createElement(video ? 'video' : 'img');
@@ -135,17 +135,20 @@ window.createSlideshow = function (container, settings, hooks) {
   return {
     next: next,
     back: back,
-    setItems: function (list) {
+    // `newView` names what the list is a selection of, because another selection is no upload.
+    setItems: function (list, newView) {
       var known = {};
       var wanted = {};
       var wasEmpty = !items.length;
       items.forEach(function (item) { known[item.url] = true; });
       list.forEach(function (item) { wanted[item.url] = true; });
-      var fresh = list.filter(function (item) { return !known[item.url]; });
+      var fresh = view === newView ? list.filter(function (item) { return !known[item.url]; }) : [];
       // New uploads go first, so the family sees them soon after sharing.
       queue = shuffled(fresh).concat(queue.filter(function (item) { return wanted[item.url]; }));
       shown = shown.filter(function (item) { return wanted[item.url]; });
       items = list;
+      view = newView;
+      order.setItems(list);
       if (running && wasEmpty && items.length) next();
     },
     start: function () {

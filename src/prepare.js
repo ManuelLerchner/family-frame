@@ -77,6 +77,12 @@ function writeBackdrop(input, output) {
   return sharp(input).resize(64, 64, { fit: 'inside' }).blur(3).jpeg({ quality: 70 }).toFile(`${output}-bg.jpg`);
 }
 
+// The colours of a 4x4 grid, one hex digit per channel. Pictures of one scene get similar digits.
+export async function describeLook(backdrop) {
+  const pixels = await sharp(backdrop).resize(4, 4, { fit: 'fill' }).toColourspace('srgb').removeAlpha().raw().toBuffer();
+  return Array.from(pixels, (value) => (value >> 4).toString(16)).join('');
+}
+
 // Detected from content because phones and Drive sometimes mislabel HEIC files.
 function isHeic(buffer) {
   return buffer.toString('latin1', 4, 8) === 'ftyp' && HEIC_BRANDS.has(buffer.toString('latin1', 8, 12));
