@@ -24,8 +24,9 @@ const PAGES = new Map([
   ...['leaflet.js', 'leaflet.css'].map((name) => [`/${name}`, path.join(LEAFLET_DIR, name)]),
 ]);
 
-// Without `login` everything is open. `phoneLogin` only allows reporting positions to `tracks`, never reading.
-export function createApp({ library, locations, cacheDir, login = null, phoneLogin = null, tracks = null, log = defaultLog }) {
+// `demo` and `family` are { library, locations, cacheDir }. Visitors only ever get the demo.
+// `phoneLogin` allows reporting positions to `tracks`, never reading.
+export function createApp({ demo, family = null, login = null, phoneLogin = null, tracks = null, log = defaultLog }) {
   async function receivePosition(req, res) {
     const { phone, status, user } = phoneLogin.attempt(req);
     if (!phone) {
@@ -73,11 +74,15 @@ export function createApp({ library, locations, cacheDir, login = null, phoneLog
     if (req.method === 'POST' && pathname === '/owntracks' && phoneLogin) return receivePosition(req, res);
     if (req.method === 'POST' && pathname === '/login' && login) return logIn(req, res);
     // A tunnel or proxy makes this public even when the server listens on localhost only.
-    if (!login && req.headers['x-forwarded-for']) return send(res, 403, 'Set FAMILY_PASSWORD first');
-    if (login && !login.hasSession(req)) {
-      return req.method === 'GET' && pathname === '/' ? sendLoginPage(res, 200) : send(res, 401, 'Log in first');
-    }
+    if (family && !login && req.headers['x-forwarded-for']) return send(res, 403, 'Set FAMILY_PASSWORD first');
+    if (req.method === 'GET' && pathname === '/login' && login) return sendLoginPage(res, 200);
+
+    // The only place that decides who sees what. Everything below uses this one view.
+    const isFamily = family !== null && (!login || login.hasSession(req));
+    const { library, locations, cacheDir } = isFamily ? family : demo;
+
     if (req.method === 'POST' && pathname === '/api/sync') {
+      if (!isFamily) return send(res, 401, 'Log in first');
       // Not awaited: converting videos can take minutes. The page follows the status in /api/media.
       library.sync().catch(() => { /* logged by the library and shown as the status */ });
       return send(res, 202, 'Syncing');
@@ -88,7 +93,14 @@ export function createApp({ library, locations, cacheDir, login = null, phoneLog
       const items = library.items().map(({ kind, folders, taken, width, height, file, backdrop }) => ({
         kind, folders, taken, width, height, url: `/media/${file}`, backdrop: `/media/${backdrop}`,
       }));
-      return sendJson(res, { version: VERSION, sync: library.syncStatus(), items });
+      return sendJson(res, {
+        // Differs between both views, so logging in or out also reloads the page.
+        version: `${VERSION}-${isFamily ? 'family' : 'demo'}`,
+        demo: !isFamily,
+        canLogIn: login !== null,
+        sync: library.syncStatus(),
+        items,
+      });
     }
     if (pathname === '/api/locations') {
       const people = await locations.current();

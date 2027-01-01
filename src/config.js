@@ -46,7 +46,7 @@ export const config = {
   phones: parsePhones(process.env.PHONES ?? ''),
   driveFolderId: process.env.DRIVE_FOLDER_ID || null,
   googleCredentials: process.env.DRIVE_FOLDER_ID ? googleCredentials() : null,
-  samplesDir: path.join(ROOT, 'samples'),
+  demoDir: path.join(ROOT, 'demo'),
   storageDir: process.env.STORAGE_DIR || ROOT,
   host: process.env.HOST || '127.0.0.1',
   port: positiveNumber('PORT', 3000),
@@ -54,6 +54,6 @@ export const config = {
 };
 
 const LOOPBACK = ['127.0.0.1', '::1', 'localhost'];
-if (!config.familyPassword && !LOOPBACK.includes(config.host)) {
+if (config.driveFolderId && !config.familyPassword && !LOOPBACK.includes(config.host)) {
   throw new Error('Set FAMILY_PASSWORD, or HOST=127.0.0.1 to use it on this computer only');
 }

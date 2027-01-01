@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -12,6 +12,7 @@ const phones = [
   { user: 'anna', name: 'Anna', password: 'test-phone-password-a' },
   { user: 'ben', name: 'Ben', password: 'test-phone-password-b' },
 ];
+const MEDIA = { demo: 'd'.repeat(32), family: 'f'.repeat(32) };
 const seconds = () => Math.floor(Date.now() / 1000);
 const basic = (user, password) => ({ authorization: `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}` });
 const at = (tst, extra) => ({ _type: 'location', lat: 52.5, lon: 13.4, tst, ...extra });
@@ -20,14 +21,28 @@ async function setup(t) {
   const directory = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
   const file = path.join(directory, 'tracks.json');
   const tracks = await openTracks({ file, phones });
-  const library = {
-    syncs: 0, items: () => [], iconOf: () => null, syncStatus: () => ({}), sync: async () => { library.syncs += 1; },
+  const libraryWith = (name) => {
+    const library = {
+      syncs: 0,
+      items: () => [{ kind: 'photo', folders: [name], file: `${name}.jpg`, backdrop: `${name}-bg.jpg` }],
+      iconOf: () => null,
+      syncStatus: () => ({}),
+      sync: async () => { library.syncs += 1; },
+    };
+    return library;
   };
+  const views = {};
+  for (const name of ['demo', 'family']) {
+    const cacheDir = path.join(directory, name);
+    await mkdir(cacheDir);
+    await writeFile(path.join(cacheDir, `${MEDIA[name]}.jpg`), name);
+    views[name] = { library: libraryWith(name), locations: name === 'family' ? tracks : { current: async () => [{ name: 'Demo', track: [] }] }, cacheDir };
+  }
   const logged = [];
   const write = (event, fields) => logged.push({ event, ...fields });
   const log = { info: write, warn: write, error: write };
   const app = createApp({
-    library, locations: tracks, cacheDir: directory, login: familyLogin({ password: PASSWORD }), phoneLogin: phoneLogin({ phones }), tracks, log,
+    ...views, login: familyLogin({ password: PASSWORD }), phoneLogin: phoneLogin({ phones }), tracks, log,
   });
   await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
   t.after(async () => {
@@ -44,15 +59,25 @@ async function setup(t) {
     method: 'POST', headers, body: typeof message === 'string' ? message : JSON.stringify(message),
   });
   const sync = (headers) => fetch(`${url}/api/sync`, { method: 'POST', headers });
-  return { file, library, logged, tracks, get, logIn, report, sync };
+  return { file, library: views.family.library, logged, tracks, get, logIn, report, sync };
 }
 
-test('without a session only the login page is served', async (t) => {
-  const { get } = await setup(t);
-  assert.match(await (await get('/')).text(), /Family password/);
-  for (const pathname of ['/api/media', '/api/locations', `/media/${'a'.repeat(32)}.jpg`, '/frame.js', '/login', '/nothing']) {
-    assert.equal((await get(pathname)).status, 401, pathname);
-  }
+test('visitors only get the demo, the family only its own data', async (t) => {
+  const { get, logIn, report } = await setup(t);
+  await report(at(seconds()));
+  const seen = async (headers) => {
+    const media = await (await get('/api/media', headers)).json();
+    const people = await (await get('/api/locations', headers)).json();
+    const status = async (name) => (await get(`/media/${MEDIA[name]}.jpg`, headers)).status;
+    return [media.demo, media.items[0].folders[0], people[0].name, await status('demo'), await status('family')];
+  };
+  const visitor = [true, 'demo', 'Demo', 200, 404];
+  assert.deepEqual(await seen({}), visitor);
+  assert.deepEqual(await seen(basic('anna', phones[0].password)), visitor);
+  const cookie = (await logIn(PASSWORD)).headers.get('set-cookie').split(';')[0];
+  assert.deepEqual(await seen({ cookie }), [false, 'family', 'Anna', 404, 200]);
+  assert.deepEqual(await seen({ cookie: `${cookie}0` }), visitor);
+  assert.match(await (await get('/login')).text(), /Family password/);
 });
 
 test('the family password opens a session, and a changed cookie does not', async (t) => {
@@ -63,9 +88,10 @@ test('the family password opens a session, and a changed cookie does not', async
   const header = response.headers.get('set-cookie');
   assert.match(header, /HttpOnly; SameSite=Lax; Secure$/);
   const cookie = header.split(';')[0];
-  assert.equal((await get('/api/locations', { cookie })).status, 200);
+  const isDemo = async (value) => (await (await get('/api/media', { cookie: value })).json()).demo;
+  assert.equal(await isDemo(cookie), false);
   const [name, expires, signature] = cookie.split(/[=.]/);
-  assert.equal((await get('/api/locations', { cookie: `${name}=${Number(expires) + 1}.${signature}` })).status, 401);
+  assert.equal(await isDemo(`${name}=${Number(expires) + 1}.${signature}`), true);
 });
 
 test('sessions end after a year and when the password changes', () => {
@@ -87,12 +113,11 @@ test('repeated wrong passwords block that client only, even if it fakes its addr
   assert.equal((await logIn(PASSWORD, { 'x-forwarded-for': '2.2.2.2' })).status, 303);
 });
 
-test('a phone can report its position but not read anything', async (t) => {
-  const { get, report, tracks } = await setup(t);
+test('a phone can report its position', async (t) => {
+  const { report, tracks } = await setup(t);
   const response = await report(at(seconds()));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), []);
-  assert.equal((await get('/api/locations', basic('anna', phones[0].password))).status, 401);
   const people = await tracks.current();
   assert.deepEqual(people.map(({ name, track }) => [name, track.length]), [['Anna', 1], ['Ben', 0]]);
 });
@@ -139,7 +164,7 @@ test('removing a phone deletes its saved path', async (t) => {
 });
 
 test('without a password, forwarded requests are refused', async (t) => {
-  const app = createApp({ library: { items: () => [], syncStatus: () => ({}) }, locations: null, cacheDir: '' });
+  const app = createApp({ demo: {}, family: { library: { items: () => [], syncStatus: () => ({}) } } });
   await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
   t.after(() => {
     app.closeAllConnections();

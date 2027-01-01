@@ -171,8 +171,6 @@
       if (request.status === 200) {
         try { data = JSON.parse(request.responseText); } catch (ignored) { /* retried on the next refresh */ }
       }
-      // Logged out, for example after a password change: the page now shows the login.
-      if (request.status === 401) location.reload();
       if (data) done(data);
     };
     request.send();
@@ -183,6 +181,9 @@
       if (version && version !== data.version) location.reload();
       version = data.version;
       media = data.items;
+      document.getElementById('demo').hidden = !data.demo;
+      document.getElementById('log-in').hidden = !data.canLogIn;
+      document.getElementById('sync').hidden = data.demo;
       menu.showSync(data.sync);
       updateSlideshow();
       // Follows a sync closely, so new photos and the status appear as they come.

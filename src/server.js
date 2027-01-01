@@ -9,22 +9,31 @@ import { log } from './log.js';
 import { demoLocations } from './locations.js';
 import { openTracks } from './tracks.js';
 
-const source = config.driveFolderId
-  ? driveSource({ folderId: config.driveFolderId, credentials: config.googleCredentials })
-  : localSource(config.samplesDir);
-// Separate caches, so switching sources never mixes sample and family photos.
-const cacheDir = path.join(config.storageDir, 'cache', config.driveFolderId ? 'drive' : 'samples');
-
 const SAVE_TRACKS_MS = 5 * 60_000;
 const tracks = await openTracks({ file: path.join(config.storageDir, 'data/tracks.json'), phones: config.phones });
-// Made-up people only while trying things out, never next to real photos behind a login.
-const demo = config.phones.length === 0 && !config.familyPassword;
 
-const library = await openLibrary({ source, cacheDir });
+// Each view has its own cache, so a demo address can never lead to a family photo.
+async function openView(name, { source, ...options }) {
+  const cacheDir = path.join(config.storageDir, 'cache', name);
+  return { library: await openLibrary({ source, cacheDir, ...options.library }), locations: options.locations, cacheDir };
+}
+
+const demo = await openView('demo', {
+  source: localSource(config.demoDir),
+  locations: demoLocations(),
+  // The dashboard counts the family's photos only.
+  library: { log: { ...log, info() {} } },
+});
+const family = config.driveFolderId
+  ? await openView('drive', {
+    source: driveSource({ folderId: config.driveFolderId, credentials: config.googleCredentials }),
+    locations: tracks,
+  })
+  : null;
 
 async function sync() {
   // The library logs failures; the frame goes on with its cached photos.
-  await library.sync().catch(() => {});
+  await family.library.sync().catch(() => {});
   setTimeout(sync, config.syncMinutes * 60_000);
 }
 
@@ -42,16 +51,16 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 
 createApp({
-  library,
-  locations: demo ? demoLocations() : tracks,
-  cacheDir,
-  login: config.familyPassword ? familyLogin({ password: config.familyPassword }) : null,
+  demo,
+  family,
+  login: family && config.familyPassword ? familyLogin({ password: config.familyPassword }) : null,
   phoneLogin: phoneLogin({ phones: config.phones }),
   tracks,
 })
   .listen(config.port, config.host, () => {
     log.info('started', {
-      url: `http://${config.host}:${config.port}`, source: config.driveFolderId ? 'drive' : 'samples', phones: config.phones.length,
+      url: `http://${config.host}:${config.port}`, demoOnly: family === null, phones: config.phones.length,
     });
-    sync();
+    demo.library.sync().catch(() => {});
+    if (family) sync();
   });
