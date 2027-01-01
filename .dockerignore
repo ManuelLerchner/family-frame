@@ -1,0 +1,6 @@
+# Only what is listed gets into the public image, so secrets and photos cannot slip in.
+*
+!package.json
+!package-lock.json
+!src
+!public
