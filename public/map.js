@@ -5,7 +5,7 @@ window.createMap = function (container, settings, hooks) {
   var PAUSE_SECONDS = 60;
   var TRAIL_STEPS = 6;
   var CLOSE_ZOOM = 15;
-  var PIN_WIDTH = 110;
+  var PIN_WIDTH = 150;
   var PIN_HEIGHT = 48;
   var map = null;
   var layers = null;
@@ -60,7 +60,12 @@ window.createMap = function (container, settings, hooks) {
         pin.className += ' with-icon';
         pin.appendChild(icon);
       }
-      pin.appendChild(document.createTextNode(person.name));
+      var label = document.createElement('div');
+      label.textContent = person.name;
+      var received = document.createElement('small');
+      received.textContent = age(point[2]);
+      label.appendChild(received);
+      pin.appendChild(label);
       L.marker(latLng(point), {
         icon: L.divIcon({ html: pin, className: '', iconSize: null, iconAnchor: [22, 22 + lift] }),
         title: person.name
@@ -108,7 +113,7 @@ window.createMap = function (container, settings, hooks) {
     var options = { padding: [70, 70], maxZoom: CLOSE_ZOOM, duration: 3 };
     if (animate) map.flyToBounds(bounds, options);
     else map.fitBounds(bounds, { padding: [70, 70], maxZoom: CLOSE_ZOOM, animate: false });
-    hooks.onCaption(person ? person.name + ' · ' + age(last(person)[2]) : 'Everyone · last 24 hours');
+    hooks.onCaption(person ? person.name + ' · last 24 hours' : 'Everyone · last 24 hours');
   }
 
   function age(time) {
