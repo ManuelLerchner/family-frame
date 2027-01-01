@@ -69,19 +69,6 @@ test('moving a file to another folder does not download it again', async (t) => 
   assert.deepEqual(library.items()[0].folders, ['Holiday']);
 });
 
-test('pictures in the Icons folder become icons instead of slides', async (t) => {
-  const { source, open } = await setup(t);
-  source.items = [
-    { ...item('1'), name: 'Anna.PNG', folders: ['Icons'] },
-    { ...item('2'), name: 'Anna.jpg', folders: ['Holiday', 'Icons'] },
-  ];
-  const library = await open();
-  await library.sync();
-  assert.deepEqual(library.items().map(({ id }) => id), ['2']);
-  assert.equal(library.iconOf('anna').id, '1');
-  assert.equal(library.iconOf('Ben'), null);
-});
-
 test('reports when the last successful sync was, even after a failed one', async (t) => {
   const { source, open } = await setup(t);
   let time = 0;

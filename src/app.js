@@ -6,7 +6,6 @@ import { pipeline } from 'node:stream';
 import { log as defaultLog } from './log.js';
 
 const PUBLIC_DIR = path.join(import.meta.dirname, '../public');
-const LEAFLET_DIR = path.join(import.meta.dirname, '../node_modules/leaflet/dist');
 // A tablet never reloads by itself, so the page compares this and reloads after an update.
 const VERSION = String(Date.now());
 const MAX_BODY_BYTES = 64 * 1024;
@@ -22,43 +21,12 @@ const TYPES = {
 };
 const PAGES = new Map([
   ['/', path.join(PUBLIC_DIR, 'index.html')],
-  ...['icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'ago.js', 'frame.js', 'settings.js', 'menu.js', 'slideshow.js', 'map.js', 'style.css']
+  ...['icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'frame.js', 'settings.js', 'menu.js', 'slideshow.js', 'style.css']
     .map((name) => [`/${name}`, path.join(PUBLIC_DIR, name)]),
-  ...['leaflet.js', 'leaflet.css'].map((name) => [`/${name}`, path.join(LEAFLET_DIR, name)]),
 ]);
 
-// `demo` and `family` are { library, locations, cacheDir }, plus an optional describe() for the settings page. Visitors only ever get the demo.
-// `phoneLogin` allows reporting positions to `tracks`, never reading.
-export function createApp({ demo, family = null, login = null, phoneLogin = null, tracks = null, log = defaultLog }) {
-  async function receivePosition(req, res) {
-    const { phone, status, user } = phoneLogin.attempt(req);
-    if (!phone) {
-      log.warn('phone_rejected', { status, ...(user && { phone: user }) });
-      res.setHeader('www-authenticate', 'Basic realm="OwnTracks"');
-      return send(res, status, status === 429 ? 'Too many attempts' : 'Wrong username or password');
-    }
-    const body = await readBody(req);
-    if (body === null) return send(res, 413, 'Too large');
-    let message = null;
-    try {
-      // OwnTracks sends empty bodies for some events.
-      if (body) message = JSON.parse(body);
-    } catch {
-      return send(res, 400, 'Invalid JSON');
-    }
-    if (message?._type === 'location') {
-      const stored = tracks.record(phone.user, message);
-      const { batt: battery, acc: accuracy } = message;
-      log.info(stored ? 'position_stored' : 'position_ignored', {
-        phone: phone.user,
-        ...(Number.isFinite(battery) && { battery }),
-        ...(Number.isFinite(accuracy) && { accuracy }),
-      });
-    }
-    // Unusable positions count as received too; otherwise the phone would resend them forever.
-    return sendJson(res, []);
-  }
-
+// `demo` and `family` are { library, cacheDir }, plus an optional describe() for the settings page. Visitors only ever get the demo.
+export function createApp({ demo, family = null, login = null, log = defaultLog }) {
   async function logIn(req, res) {
     const body = await readBody(req);
     if (body === null) return send(res, 413, 'Too large');
@@ -74,7 +42,6 @@ export function createApp({ demo, family = null, login = null, phoneLogin = null
 
   async function handle(req, res) {
     const { pathname } = new URL(req.url, 'http://localhost');
-    if (req.method === 'POST' && pathname === '/owntracks' && phoneLogin) return receivePosition(req, res);
     if (req.method === 'POST' && pathname === '/login' && login) return logIn(req, res);
     // A tunnel or proxy makes this public even when the server listens on localhost only.
     if (family && !login && req.headers['x-forwarded-for']) return send(res, 403, 'Set FAMILY_PASSWORD first');
@@ -82,7 +49,7 @@ export function createApp({ demo, family = null, login = null, phoneLogin = null
 
     // The only place that decides who sees what. Everything below uses this one view.
     const isFamily = family !== null && (!login || login.hasSession(req));
-    const { library, locations, cacheDir, describe = () => null } = isFamily ? family : demo;
+    const { library, cacheDir, describe = () => null } = isFamily ? family : demo;
 
     if (req.method === 'POST' && pathname === '/api/sync') {
       if (!isFamily) return send(res, 401, 'Log in first');
@@ -105,13 +72,6 @@ export function createApp({ demo, family = null, login = null, phoneLogin = null
         sync: library.syncStatus(),
         items,
       });
-    }
-    if (pathname === '/api/locations') {
-      const people = await locations.current();
-      return sendJson(res, people.map((person) => {
-        const icon = library.iconOf(person.name);
-        return { ...person, icon: icon && `/media/${icon.file}` };
-      }));
     }
 
     const media = /^\/media\/([0-9a-f]{32}(?:\.jpg|\.mp4|-bg\.jpg))$/.exec(pathname);

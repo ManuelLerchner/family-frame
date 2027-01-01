@@ -1,5 +1,5 @@
 // ES5 on purpose: the tablet's browser engine may be very old.
-// actions: { view(name), folder(path), setting(name, value), sync(), sleep() }
+// actions: { folder(path), setting(name, value), sync(), sleep() }
 window.createMenu = function (settings, actions) {
   var IDLE_MS = 45000;
   var menu = document.getElementById('menu');
@@ -27,8 +27,8 @@ window.createMenu = function (settings, actions) {
   function folderCard(path, label, items) {
     var card = document.createElement('button');
     card.type = 'button';
-    var active = settings.values.view !== 'map' && JSON.stringify(path) === JSON.stringify(settings.values.folder);
-    card.className = 'card folder' + (active ? ' active' : '');
+    var active = JSON.stringify(path) === JSON.stringify(settings.values.folder);
+    card.className = 'card' + (active ? ' active' : '');
     // The blurred backdrop is tiny, so even many folders open quickly.
     if (items.length) card.style.backgroundImage = 'linear-gradient(rgba(0,0,0,.3), rgba(0,0,0,.3)), url(' + items[0].backdrop + ')';
     var name = document.createElement('strong');
@@ -84,10 +84,6 @@ window.createMenu = function (settings, actions) {
     form.appendChild(row);
   });
 
-  var views = Array.prototype.slice.call(menu.querySelectorAll('[data-view]'));
-  views.forEach(function (button) {
-    onClick(button, function () { actions.view(button.getAttribute('data-view')); });
-  });
   onClick(document.getElementById('sleep-now'), actions.sleep);
   onClick(document.getElementById('close'), function () {});
   menu.addEventListener('click', function (event) {
@@ -122,6 +118,12 @@ window.createMenu = function (settings, actions) {
     return element;
   }
 
+  function ago(seconds) {
+    var minutes = Math.round(seconds / 60);
+    if (minutes < 2) return 'just now';
+    return minutes < 90 ? minutes + ' min ago' : Math.round(minutes / 60) + ' h ago';
+  }
+
   function count(items, kind) {
     return items.filter(function (item) { return item.kind === kind; }).length;
   }
@@ -144,17 +146,8 @@ window.createMenu = function (settings, actions) {
       fill(document.getElementById('drive-status'), rows);
       document.getElementById('sync-now').disabled = sync.running;
     },
-    showPeople: function (people) {
-      fill(document.getElementById('phone-status'), people.map(function (person) {
-        var last = person.track[person.track.length - 1];
-        return [person.name, last ? ago(Date.now() / 1000 - last[2]) : 'none in the last 24 hours'];
-      }));
-    },
     open: function (items) {
       drawFolders(items);
-      views.forEach(function (button) {
-        button.className = 'card' + (button.getAttribute('data-view') === settings.values.view ? ' active' : '');
-      });
       menu.querySelector('details').open = false;
       menu.className = 'open';
       document.getElementById('menu-box').scrollTop = 0;

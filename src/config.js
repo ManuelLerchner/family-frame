@@ -16,22 +16,6 @@ function longEnough(name, value) {
   return value;
 }
 
-// "anna:<password>, ben:<password>" gives the users "anna" and "ben", shown as "Anna" and "Ben".
-// One variable for all, because SOPS leaves variable names readable and these are people's names.
-export function parsePhones(text) {
-  const phones = text.split(',').map((entry) => entry.trim()).filter(Boolean).map((entry) => {
-    const [, name, password] = /^([^:\s]+):(\S+)$/.exec(entry) ?? [];
-    if (!name) throw new Error('PHONES must look like "anna:<password>, ben:<password>"');
-    return {
-      user: name.toLowerCase(),
-      name: name[0].toUpperCase() + name.slice(1),
-      password: longEnough(`The password of ${name} in PHONES`, password),
-    };
-  });
-  if (new Set(phones.map(({ user }) => user)).size < phones.length) throw new Error('PHONES lists a name twice');
-  return phones;
-}
-
 // The key itself where a file is impractical, otherwise the path to it.
 function googleCredentials() {
   const encoded = process.env.GOOGLE_SERVICE_ACCOUNT_BASE64;
@@ -43,7 +27,6 @@ function googleCredentials() {
 
 export const config = {
   familyPassword: process.env.FAMILY_PASSWORD ? longEnough('FAMILY_PASSWORD', process.env.FAMILY_PASSWORD) : null,
-  phones: parsePhones(process.env.PHONES ?? ''),
   driveFolderId: process.env.DRIVE_FOLDER_ID || null,
   googleCredentials: process.env.DRIVE_FOLDER_ID ? googleCredentials() : null,
   demoDir: path.join(ROOT, 'demo'),

@@ -1,5 +1,5 @@
 // ES5 on purpose: the tablet's browser engine may be very old.
-// hooks: { onSlide(captionText), hasMap(), onMap(), onEmpty() }
+// hooks: { onSlide(captionText), onEmpty() }
 window.createSlideshow = function (container, settings, hooks) {
   var FADE_MS = 1800;
   var HISTORY = 50;
@@ -9,7 +9,6 @@ window.createSlideshow = function (container, settings, hooks) {
   var queue = [];
   // Most recent last, including what is on screen.
   var shown = [];
-  var sinceMap = 0;
   var running = false;
   var timer = null;
   // Invalidates loads that finish after the show has moved on.
@@ -36,13 +35,6 @@ window.createSlideshow = function (container, settings, hooks) {
     if (!items.length) {
       removeSlides(slidesNow());
       hooks.onEmpty();
-      return;
-    }
-    if (settings.values.view === 'mixed' && sinceMap >= settings.values.mapEvery && hooks.hasMap()) {
-      sinceMap = 0;
-      pauseVideos();
-      hooks.onMap();
-      schedule(settings.values.mapStaySeconds);
       return;
     }
     if (!queue.length) {
@@ -118,7 +110,6 @@ window.createSlideshow = function (container, settings, hooks) {
     slide.offsetWidth; // Forces layout so the fade starts from transparent.
     slide.className = 'slide visible';
     setTimeout(function () { removeSlides(previous); }, FADE_MS);
-    sinceMap += 1;
     hooks.onSlide([item.folders.join(' › '), monthOf(item.taken)].filter(Boolean).join(' · '));
   }
 
@@ -140,8 +131,6 @@ window.createSlideshow = function (container, settings, hooks) {
   return {
     next: next,
     back: back,
-    // Keeps what is on screen for longer.
-    wait: function (seconds) { if (running) schedule(seconds); },
     setItems: function (list) {
       var known = {};
       var wanted = {};

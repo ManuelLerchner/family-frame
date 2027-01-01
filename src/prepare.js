@@ -10,25 +10,24 @@ const MAX_VIDEO_SECONDS = 60;
 // Every thread holds several 4K frames, and the Raspberry Pi is short of memory.
 const THREADS = '2';
 
-export const EXTENSION = { photo: '.jpg', icon: '.jpg', video: '.mp4' };
+export const EXTENSION = { photo: '.jpg', video: '.mp4' };
 
 const PHOTO_SIZE = { width: 1920, height: 1920, fit: 'inside', withoutEnlargement: true };
-const ICON_SIZE = { width: 128, height: 128, fit: 'cover', position: 'attention' };
 
 // Writes `<output>.jpg` or `<output>.mp4` plus the blurred `<output>-bg.jpg`, and returns the size.
 // Both outputs drop metadata, so GPS coordinates never reach the tablet.
 export function prepare({ kind, input, output }) {
-  return kind === 'video' ? prepareVideo(input, output) : preparePhoto(input, output, kind === 'icon' ? ICON_SIZE : PHOTO_SIZE);
+  return kind === 'video' ? prepareVideo(input, output) : preparePhoto(input, output);
 }
 
-async function preparePhoto(input, output, size) {
+async function preparePhoto(input, output) {
   const original = await readFile(input);
   const readable = isHeic(original)
     ? Buffer.from(await heicConvert({ buffer: original, format: 'JPEG', quality: 0.92 }))
     : original;
   const { width, height } = await sharp(readable)
     .rotate()
-    .resize(size)
+    .resize(PHOTO_SIZE)
     .flatten({ background: '#fff' })
     .jpeg({ quality: 82 })
     .toFile(`${output}.jpg`);

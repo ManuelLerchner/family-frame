@@ -6,14 +6,6 @@ import { EXTENSION, prepare as prepareForTablet } from './prepare.js';
 
 const keyOf = ({ id, version, kind }) => createHash('sha256').update(`${id}\0${version}\0${kind}`).digest('hex').slice(0, 32);
 
-// Pictures in this top-level folder are people's map icons, named after them: "Anna.jpg".
-const ICON_FOLDER = 'icons';
-
-function withIcons(item) {
-  const isIcon = item.kind === 'photo' && item.folders.length === 1 && item.folders[0].toLowerCase() === ICON_FOLDER;
-  return isIcon ? { ...item, kind: 'icon' } : item;
-}
-
 export async function openLibrary({ source, cacheDir, prepare = prepareForTablet, log = defaultLog, now = Date.now }) {
   await mkdir(cacheDir, { recursive: true });
   const manifestFile = path.join(cacheDir, 'manifest.json');
@@ -49,7 +41,7 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
 
   async function syncOnce() {
     // Photos first: converting one video can take longer than a whole folder of photos.
-    const listing = (await source.list()).map(withIcons).sort((a, b) => (a.kind === 'video') - (b.kind === 'video'));
+    const listing = (await source.list()).sort((a, b) => (a.kind === 'video') - (b.kind === 'video'));
     const cached = new Map(items.map((item) => [item.key, item]));
     const previousById = new Map(items.map((item) => [item.id, item]));
     const next = [];
@@ -89,11 +81,7 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
   }
 
   return {
-    items: () => items.filter(({ kind }) => kind !== 'icon'),
-    iconOf(person) {
-      const named = (item) => path.parse(item.name).name.trim().normalize().toLowerCase() === person.normalize().toLowerCase();
-      return items.find((item) => item.kind === 'icon' && named(item)) ?? null;
-    },
+    items: () => items,
     sync() {
       const started = now();
       running ??= syncOnce()

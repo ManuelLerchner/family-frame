@@ -3,7 +3,6 @@
   var WAKE_MS = 5 * 60 * 1000;
   var LONG_PRESS_MS = 600;
   var LONG_PRESS_SLACK = 12;
-  var panels = ['slides', 'map'];
   var caption = document.getElementById('caption');
   var message = document.getElementById('message');
   var sleepScreen = document.getElementById('sleep');
@@ -16,22 +15,13 @@
   var awakeUntil = 0;
   var lastTouch = Date.now();
 
-  var map = window.createMap(document.getElementById('map'), settings, {
-    onCaption: function (text) { reveal('map', text); },
-    onTouch: function (seconds) { slideshow.wait(seconds); }
-  });
   var slideshow = window.createSlideshow(document.getElementById('slides'), settings, {
-    onSlide: function (text) {
-      map.stop();
-      reveal('slides', text);
-    },
-    hasMap: map.hasPeople,
-    onMap: map.start,
-    onEmpty: function () { reveal('slides', '', 'No photos yet'); }
+    onSlide: function (text) { write(text, ''); },
+    // Until the first answer arrives, nobody knows whether there are photos.
+    onEmpty: function () { write('', version ? 'No photos yet' : 'Loading…'); }
   });
   var menu = window.createMenu(settings, {
-    view: function (name) { show(name, settings.values.folder); },
-    folder: function (path) { show(settings.values.view === 'map' ? 'mixed' : settings.values.view, path); },
+    folder: show,
     setting: function (name, value) {
       settings.set(name, value);
       if (name === 'videos') updateSlideshow();
@@ -50,27 +40,20 @@
     }
   });
 
-  function show(view, folder) {
-    settings.set('view', view);
+  function show(folder) {
     settings.set('folder', folder);
     updateSlideshow();
     restart();
   }
 
-  function reveal(name, captionText, messageText) {
-    panels.forEach(function (panel) {
-      document.getElementById(panel).className = 'panel' + (panel === name ? ' visible' : '');
-    });
+  function write(captionText, messageText) {
     caption.textContent = captionText;
-    message.textContent = messageText || '';
+    message.textContent = messageText;
   }
 
   function restart() {
     slideshow.stop();
-    map.stop();
-    if (asleep) return;
-    if (settings.values.view === 'map') map.start();
-    else slideshow.start();
+    if (!asleep) slideshow.start();
   }
 
   function checkSleep() {
@@ -83,11 +66,10 @@
     restart();
   }
 
-  // Whatever someone picked, the frame ends up mixing everything again.
+  // Whatever folder someone picked, the frame ends up showing everything again.
   function resetWhenIdle() {
     var values = settings.values;
-    var changed = values.view !== 'mixed' || values.folder.length > 0;
-    if (changed && values.resetMinutes && Date.now() - lastTouch >= values.resetMinutes * 60000) show('mixed', []);
+    if (values.folder.length && values.resetMinutes && Date.now() - lastTouch >= values.resetMinutes * 60000) show([]);
   }
 
   function openMenu() {
@@ -179,22 +161,18 @@
   function refreshMedia() {
     getJson('/api/media', function (data) {
       if (version && version !== data.version) location.reload();
+      var first = !version;
       version = data.version;
       media = data.items;
       document.getElementById('demo').hidden = !data.demo;
       document.getElementById('log-in').hidden = !data.canLogIn;
       menu.showSource(data);
       updateSlideshow();
+      // Replaces the loading message.
+      if (first && !media.length) restart();
       // Follows a sync closely, so new photos and the status appear as they come.
       clearTimeout(syncTimer);
       if (data.sync.running) syncTimer = setTimeout(refreshMedia, 2000);
-    });
-  }
-
-  function refreshLocations() {
-    getJson('/api/locations', function (people) {
-      menu.showPeople(people);
-      map.update(people);
     });
   }
 
@@ -214,16 +192,13 @@
   });
   document.getElementById('menu-button').addEventListener('click', openMenu);
   onLongPress(document.getElementById('slides'), openMenu);
-  onLongPress(document.getElementById('map'), openMenu);
 
   setInterval(refreshMedia, 30000);
-  setInterval(refreshLocations, 30000);
   setInterval(function () {
     checkSleep();
     resetWhenIdle();
   }, 10000);
   refreshMedia();
-  refreshLocations();
   checkSleep();
   restart();
 })();

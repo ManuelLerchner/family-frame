@@ -8,36 +8,19 @@
   <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/leaflet.css">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <section id="slides" class="panel"></section>
-  <section id="map" class="panel" aria-label="Map"></section>
+  <section id="slides"></section>
   <p id="caption"></p>
   <p id="message">Loading…</p>
 
   <button type="button" id="menu-button" aria-label="Menu">&#9776;</button>
 
-  <p id="demo" hidden>Demo with made-up people · <a href="https://github.com/ManuelLerchner/family-frame">Code</a><span id="log-in"> · <a href="/login">Log in</a></span></p>
+  <p id="demo" hidden>Demo with drawn pictures · <a href="https://github.com/ManuelLerchner/family-frame">Code</a><span id="log-in"> · <a href="/login">Log in</a></span></p>
 
   <div id="menu" role="dialog" aria-label="Menu">
     <div id="menu-box">
-      <h2>Show</h2>
-      <div class="cards">
-        <button type="button" class="card" data-view="mixed">
-          <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="6" width="27" height="21" rx="3"/><path d="M4 23l8-7 7 6 4-3 8 6"/><path d="M33 44s-9-8-9-14a9 9 0 0 1 18 0c0 6-9 14-9 14z"/><circle cx="33" cy="30" r="3"/></svg>
-          <strong>Mixed</strong><span>Photos and map</span>
-        </button>
-        <button type="button" class="card" data-view="photos">
-          <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="30" rx="3"/><circle cx="16" cy="19" r="3"/><path d="M5 34l12-11 10 9 6-5 10 8"/></svg>
-          <strong>Photos</strong><span>Without the map</span>
-        </button>
-        <button type="button" class="card" data-view="map">
-          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 44S10 31 10 20a14 14 0 0 1 28 0c0 11-14 24-14 24z"/><circle cx="24" cy="20" r="5"/></svg>
-          <strong>Map</strong><span>Last 24 hours</span>
-        </button>
-      </div>
       <h2>Folder</h2>
       <div id="folders" class="cards"></div>
       <details>
@@ -47,8 +30,6 @@
           <h2>Google Drive</h2>
           <dl id="drive-status"></dl>
           <button type="button" id="sync-now">Sync now</button>
-          <h2>Last position of the phones</h2>
-          <dl id="phone-status"></dl>
         </div>
       </details>
       <div class="actions">
@@ -59,12 +40,9 @@
   </div>
   <div id="sleep"></div>
 
-  <script src="/leaflet.js"></script>
-  <script src="/ago.js"></script>
   <script src="/settings.js"></script>
   <script src="/menu.js"></script>
   <script src="/slideshow.js"></script>
-  <script src="/map.js"></script>
   <script src="/frame.js"></script>
 </body>
 </html>

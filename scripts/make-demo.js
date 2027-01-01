@@ -77,22 +77,12 @@ const photos = {
   Desert: { ...portrait, seed: 91, sky: ['#f0a868', '#f8cf97', '#fdeacb'], sun: '#fff6dc', layers: ['#dd9a63', '#c5774a', '#9c5237', '#713629'] },
   Winter: { seed: 101, sky: ['#9db8d8', '#d5e2ef', '#f7f2ee'], sun: '#ffffff', layers: ['#c9d8e8', '#e1eaf3', '#f5f8fb'], forest: '#3c5566' },
 };
-const people = { Mum: ['#f2b8a0', '#6b3a2a'], Dad: ['#e8b78f', '#3a2d28'], Anna: ['#f6cfa8', '#d99a3d'], Ben: ['#d9a07a', '#2b211e'] };
 
 await rm(directory, { recursive: true, force: true });
 for (const [name, options] of Object.entries(photos)) {
   const file = path.join(directory, `${name}.jpg`);
   await mkdir(path.dirname(file), { recursive: true });
   await sharp(scene(options)).jpeg({ quality: 92 }).toFile(file);
-}
-
-await mkdir(path.join(directory, 'Icons'));
-for (const [name, [skin, hair]] of Object.entries(people)) {
-  const face = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="#f3e6c4"/>
-    <circle cx="100" cy="92" r="72" fill="${hair}"/><circle cx="100" cy="112" r="58" fill="${skin}"/>
-    <circle cx="79" cy="106" r="7"/><circle cx="121" cy="106" r="7"/>
-    <path d="M76 134Q100 158 124 134" fill="none" stroke="#000" stroke-width="6" stroke-linecap="round"/></svg>`;
-  await sharp(Buffer.from(face)).png({ palette: true }).toFile(path.join(directory, `Icons/${name}.png`));
 }
 
 const frames = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
