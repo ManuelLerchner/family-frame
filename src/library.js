@@ -14,7 +14,7 @@ const keyOf = ({ id, version, kind }) => createHash('sha256').update(`${id}\0${v
 
 // Keeps up to `size` prepared files of the source in `cacheDir` and swaps some of them every hour.
 export async function openLibrary({
-  source, cacheDir, size = 300, swapsPerHour = 10, prepare = prepareForTablet, log = defaultLog, now = Date.now,
+  source, cacheDir, size = 5000, swapsPerHour = 10, prepare = prepareForTablet, log = defaultLog, now = Date.now,
 }) {
   await mkdir(cacheDir, { recursive: true });
   const selection = createSelection({ size, swapsPerHour, now });

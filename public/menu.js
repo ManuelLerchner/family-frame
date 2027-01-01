@@ -152,7 +152,7 @@ window.createMenu = function (settings, actions) {
       var rows = [
         ['Folder', link(data.source.folder.name || 'Open', data.source.folder.url)],
         ['Content', data.totals ? sum(data.totals, 'photo') + ' photos, ' + sum(data.totals, 'video') + ' videos' : 'not known yet'],
-        ['Ready to show', data.items.length + ', the others take turns'],
+        ['Ready to show', amount(data.items.length, data.totals ? sum(data.totals, 'photo') + sum(data.totals, 'video') : 0)],
         ['Last synced', sync.running ? 'syncing now…' : sync.failed ? last + ' (the latest attempt failed)' : last],
         ['Checks for changes', 'every ' + data.source.syncMinutes + ' min']
       ];
