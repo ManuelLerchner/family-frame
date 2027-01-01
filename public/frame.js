@@ -38,7 +38,7 @@
       checkSleep();
     },
     sync: function () {
-      menu.showSync({ running: true });
+      menu.syncing();
       var request = new XMLHttpRequest();
       request.open('POST', '/api/sync');
       request.onloadend = refreshMedia;
@@ -183,8 +183,7 @@
       media = data.items;
       document.getElementById('demo').hidden = !data.demo;
       document.getElementById('log-in').hidden = !data.canLogIn;
-      document.getElementById('sync').hidden = data.demo;
-      menu.showSync(data.sync);
+      menu.showSource(data);
       updateSlideshow();
       // Follows a sync closely, so new photos and the status appear as they come.
       clearTimeout(syncTimer);
@@ -193,7 +192,10 @@
   }
 
   function refreshLocations() {
-    getJson('/api/locations', map.update);
+    getJson('/api/locations', function (people) {
+      menu.showPeople(people);
+      map.update(people);
+    });
   }
 
   // Capturing, because the menu keeps its events to itself.

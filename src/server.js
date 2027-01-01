@@ -13,23 +13,23 @@ const SAVE_TRACKS_MS = 5 * 60_000;
 const tracks = await openTracks({ file: path.join(config.storageDir, 'data/tracks.json'), phones: config.phones });
 
 // Each view has its own cache, so a demo address can never lead to a family photo.
-async function openView(name, { source, ...options }) {
+async function openView(name, { source, locations, describe, ...libraryOptions }) {
   const cacheDir = path.join(config.storageDir, 'cache', name);
-  return { library: await openLibrary({ source, cacheDir, ...options.library }), locations: options.locations, cacheDir };
+  return { library: await openLibrary({ source, cacheDir, ...libraryOptions }), locations, describe, cacheDir };
 }
 
 const demo = await openView('demo', {
   source: localSource(config.demoDir),
   locations: demoLocations(),
   // The dashboard counts the family's photos only.
-  library: { log: { ...log, info() {} } },
+  log: { ...log, info() {} },
 });
-const family = config.driveFolderId
-  ? await openView('drive', {
-    source: driveSource({ folderId: config.driveFolderId, credentials: config.googleCredentials }),
-    locations: tracks,
-  })
-  : null;
+async function openFamilyView() {
+  const source = driveSource({ folderId: config.driveFolderId, credentials: config.googleCredentials });
+  const describe = () => ({ folder: source.folder(), syncMinutes: config.syncMinutes });
+  return openView('drive', { source, locations: tracks, describe });
+}
+const family = config.driveFolderId ? await openFamilyView() : null;
 
 async function sync() {
   // The library logs failures; the frame goes on with its cached photos.

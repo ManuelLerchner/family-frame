@@ -21,6 +21,7 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
   let running = null;
   let syncedAt = null;
   let failed = false;
+  let skipped = [];
   // Unreadable files stay skipped until restart; otherwise each sync would download them again.
   const unreadable = new Set();
 
@@ -52,8 +53,8 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
     const cached = new Map(items.map((item) => [item.key, item]));
     const previousById = new Map(items.map((item) => [item.id, item]));
     const next = [];
+    const unusable = [];
     let added = 0;
-    let failed = 0;
 
     for (const listed of listing) {
       const key = keyOf(listed);
@@ -72,7 +73,7 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
         // Lets a long first import appear on the tablet one by one.
         items = [...items, next.at(-1)];
       } catch (error) {
-        failed += 1;
+        unusable.push({ name, reason: error.message });
         log.warn('file_skipped', { kind, name, reason: error.message });
         if (previousById.has(id)) next.push(previousById.get(id));
       }
@@ -83,7 +84,8 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
     for (const name of await readdir(cacheDir)) {
       if (!keep.has(name)) await rm(path.join(cacheDir, name), { force: true });
     }
-    return { total: next.length, added, failed };
+    skipped = unusable;
+    return { total: next.length, added, failed: unusable.length };
   }
 
   return {
@@ -112,6 +114,7 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
     syncStatus: () => ({
       running: running !== null,
       failed,
+      skipped,
       secondsAgo: syncedAt === null ? null : Math.round((now() - syncedAt) / 1000),
     }),
   };

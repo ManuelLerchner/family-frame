@@ -53,6 +53,7 @@ test('an unreadable file does not block the others and is not downloaded again',
     return prepare(options);
   } });
   assert.deepEqual(await library.sync(), { total: 1, added: 1, failed: 1 });
+  assert.deepEqual(library.syncStatus().skipped, [{ name: 'bad', reason: 'corrupt' }]);
   await library.sync();
   assert.deepEqual(source.downloads, ['bad', 'good']);
 });
@@ -85,12 +86,12 @@ test('reports when the last successful sync was, even after a failed one', async
   const { source, open } = await setup(t);
   let time = 0;
   const library = await open({ now: () => time });
-  assert.deepEqual(library.syncStatus(), { running: false, failed: false, secondsAgo: null });
+  assert.deepEqual(library.syncStatus(), { running: false, failed: false, skipped: [], secondsAgo: null });
   const first = library.sync();
   assert.equal(library.syncStatus().running, true);
   await first;
   time = 60_000;
   source.list = async () => { throw new Error('offline'); };
   await assert.rejects(library.sync());
-  assert.deepEqual(library.syncStatus(), { running: false, failed: true, secondsAgo: 60 });
+  assert.deepEqual(library.syncStatus(), { running: false, failed: true, skipped: [], secondsAgo: 60 });
 });

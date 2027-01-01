@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Family Frame</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/leaflet.css">
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -39,9 +43,12 @@
       <details>
         <summary>Settings</summary>
         <div id="settings"></div>
-        <div id="sync" class="setting">
-          <span id="sync-status"></span>
+        <div id="status">
+          <h2>Google Drive</h2>
+          <dl id="drive-status"></dl>
           <button type="button" id="sync-now">Sync now</button>
+          <h2>Last position of the phones</h2>
+          <dl id="phone-status"></dl>
         </div>
       </details>
       <div class="actions">
@@ -53,6 +60,7 @@
   <div id="sleep"></div>
 
   <script src="/leaflet.js"></script>
+  <script src="/ago.js"></script>
   <script src="/settings.js"></script>
   <script src="/menu.js"></script>
   <script src="/slideshow.js"></script>

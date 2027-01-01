@@ -16,11 +16,13 @@ test('follows pages and nested subfolders, ignoring files that are not media', a
     deep: { files: [{ id: 'p3', name: '3.jpg', mimeType: 'image/jpeg' }] },
   };
   const request = async ({ params }) => {
-    if (!params.q) return { data: { id: 'root' } };
+    if (!params.q) return { data: { name: 'Family photos' } };
     const parent = /^'(.+)' in parents/.exec(params.q)[1];
     return { data: responses[params.pageToken ? `${parent}/${params.pageToken}` : parent] };
   };
-  const items = await driveSource({ folderId: 'root', request }).list();
+  const source = driveSource({ folderId: 'root', request });
+  const items = await source.list();
+  assert.equal(source.folder().name, 'Family photos');
   assert.deepEqual(items.map(({ id, kind, folders, taken }) => [id, kind, folders, taken]), [
     ['p1', 'photo', [], null],
     ['v1', 'video', [], null],

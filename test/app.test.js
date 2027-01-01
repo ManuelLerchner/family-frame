@@ -37,6 +37,7 @@ async function setup(t) {
     await mkdir(cacheDir);
     await writeFile(path.join(cacheDir, `${MEDIA[name]}.jpg`), name);
     views[name] = { library: libraryWith(name), locations: name === 'family' ? tracks : { current: async () => [{ name: 'Demo', track: [] }] }, cacheDir };
+    if (name === 'family') views[name].describe = () => 'family folder';
   }
   const logged = [];
   const write = (event, fields) => logged.push({ event, ...fields });
@@ -206,4 +207,22 @@ test('logs phone activity without coordinates or passwords', async (t) => {
     { event: 'phone_rejected', status: 401, phone: 'ben' },
     { event: 'phone_rejected', status: 401 },
   ]);
+});
+
+test('only the family sees where the photos come from', async (t) => {
+  const { get, logIn } = await setup(t);
+  assert.equal((await (await get('/api/media')).json()).source, null);
+  const cookie = (await logIn(PASSWORD)).headers.get('set-cookie').split(';')[0];
+  assert.equal((await (await get('/api/media', { cookie })).json()).source, 'family folder');
+});
+
+test('every file the page refers to is served with its type', async (t) => {
+  const { get } = await setup(t);
+  const files = [...(await (await get('/')).text()).matchAll(/(?:href|src)="(\/[^"]+)"/g)].map(([, file]) => file);
+  assert.ok(files.length > 10);
+  for (const file of files) {
+    const response = await get(file);
+    assert.equal(response.status, 200, file);
+    assert.notEqual(response.headers.get('content-type'), 'undefined', file);
+  }
 });

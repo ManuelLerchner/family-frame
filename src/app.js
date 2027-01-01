@@ -16,15 +16,18 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.mp4': 'video/mp4',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json',
 };
 const PAGES = new Map([
   ['/', path.join(PUBLIC_DIR, 'index.html')],
-  ...['frame.js', 'settings.js', 'menu.js', 'slideshow.js', 'map.js', 'style.css']
+  ...['icon.svg', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest', 'ago.js', 'frame.js', 'settings.js', 'menu.js', 'slideshow.js', 'map.js', 'style.css']
     .map((name) => [`/${name}`, path.join(PUBLIC_DIR, name)]),
   ...['leaflet.js', 'leaflet.css'].map((name) => [`/${name}`, path.join(LEAFLET_DIR, name)]),
 ]);
 
-// `demo` and `family` are { library, locations, cacheDir }. Visitors only ever get the demo.
+// `demo` and `family` are { library, locations, cacheDir }, plus an optional describe() for the settings page. Visitors only ever get the demo.
 // `phoneLogin` allows reporting positions to `tracks`, never reading.
 export function createApp({ demo, family = null, login = null, phoneLogin = null, tracks = null, log = defaultLog }) {
   async function receivePosition(req, res) {
@@ -79,7 +82,7 @@ export function createApp({ demo, family = null, login = null, phoneLogin = null
 
     // The only place that decides who sees what. Everything below uses this one view.
     const isFamily = family !== null && (!login || login.hasSession(req));
-    const { library, locations, cacheDir } = isFamily ? family : demo;
+    const { library, locations, cacheDir, describe = () => null } = isFamily ? family : demo;
 
     if (req.method === 'POST' && pathname === '/api/sync') {
       if (!isFamily) return send(res, 401, 'Log in first');
@@ -98,6 +101,7 @@ export function createApp({ demo, family = null, login = null, phoneLogin = null
         version: `${VERSION}-${isFamily ? 'family' : 'demo'}`,
         demo: !isFamily,
         canLogIn: login !== null,
+        source: describe(),
         sync: library.syncStatus(),
         items,
       });

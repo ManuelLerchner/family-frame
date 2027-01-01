@@ -29,10 +29,16 @@ export function driveSource({ folderId, credentials, request = authorizedRequest
     return files;
   }
 
+  let folderName = null;
+
   return {
+    // The name is known after the first list().
+    folder: () => ({ name: folderName, url: `https://drive.google.com/drive/folders/${folderId}` }),
+
     async list() {
       // Fails when access is lost, so sync never mistakes that for an emptied folder.
-      await request({ url: `${API}/${folderId}`, params: { fields: 'id', supportsAllDrives: true } });
+      const { data: root } = await request({ url: `${API}/${folderId}`, params: { fields: 'name', supportsAllDrives: true } });
+      folderName = root.name;
 
       const items = [];
       const pending = [{ id: folderId, folders: [] }];

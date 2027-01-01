@@ -63,7 +63,7 @@ window.createMap = function (container, settings, hooks) {
       var label = document.createElement('div');
       label.textContent = person.name;
       var received = document.createElement('small');
-      received.textContent = age(point[2]);
+      received.textContent = ago(Date.now() / 1000 - point[2]);
       label.appendChild(received);
       pin.appendChild(label);
       L.marker(latLng(point), {
@@ -114,12 +114,6 @@ window.createMap = function (container, settings, hooks) {
     if (animate) map.flyToBounds(bounds, options);
     else map.fitBounds(bounds, { padding: [70, 70], maxZoom: CLOSE_ZOOM, animate: false });
     hooks.onCaption(person ? person.name + ' · last 24 hours' : 'Everyone · last 24 hours');
-  }
-
-  function age(time) {
-    var minutes = Math.round((Date.now() / 1000 - time) / 60);
-    if (minutes < 2) return 'just now';
-    return minutes < 90 ? minutes + ' min ago' : Math.round(minutes / 60) + ' h ago';
   }
 
   function continueIn(seconds) {

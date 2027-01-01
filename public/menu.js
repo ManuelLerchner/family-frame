@@ -98,19 +98,57 @@ window.createMenu = function (settings, actions) {
 
   document.getElementById('sync-now').addEventListener('click', actions.sync);
 
-  function ago(seconds) {
-    if (seconds < 60) return 'just now';
-    var minutes = Math.round(seconds / 60);
-    return minutes < 90 ? minutes + ' min ago' : Math.round(minutes / 60) + ' h ago';
+  function fill(list, rows) {
+    list.textContent = '';
+    rows.forEach(function (row) {
+      var line = document.createElement('div');
+      var term = document.createElement('dt');
+      var value = document.createElement('dd');
+      term.textContent = row[0];
+      if (typeof row[1] === 'string') value.textContent = row[1];
+      else value.appendChild(row[1]);
+      line.appendChild(term);
+      line.appendChild(value);
+      list.appendChild(line);
+    });
+  }
+
+  function link(text, url) {
+    var element = document.createElement('a');
+    element.href = url;
+    element.target = '_blank';
+    element.rel = 'noopener';
+    element.textContent = text;
+    return element;
+  }
+
+  function count(items, kind) {
+    return items.filter(function (item) { return item.kind === kind; }).length;
   }
 
   return {
     close: close,
-    showSync: function (sync) {
-      var last = sync.secondsAgo === null ? 'Not synced yet' : 'Last synced ' + ago(sync.secondsAgo);
-      document.getElementById('sync-status').textContent = sync.running ? 'Syncing photos…'
-        : sync.failed ? 'Last sync failed · ' + last : last;
+    syncing: function () { document.getElementById('sync-now').disabled = true; },
+    showSource: function (data) {
+      document.getElementById('status').hidden = !data.source;
+      if (!data.source) return;
+      var sync = data.sync;
+      var last = sync.secondsAgo === null ? 'not yet' : ago(sync.secondsAgo);
+      var rows = [
+        ['Folder', link(data.source.folder.name || 'Open', data.source.folder.url)],
+        ['Content', count(data.items, 'photo') + ' photos, ' + count(data.items, 'video') + ' videos'],
+        ['Last synced', sync.running ? 'syncing now…' : sync.failed ? last + ' (the latest attempt failed)' : last],
+        ['Checks for changes', 'every ' + data.source.syncMinutes + ' min']
+      ];
+      sync.skipped.forEach(function (file) { rows.push(['Could not read', file.name]); });
+      fill(document.getElementById('drive-status'), rows);
       document.getElementById('sync-now').disabled = sync.running;
+    },
+    showPeople: function (people) {
+      fill(document.getElementById('phone-status'), people.map(function (person) {
+        var last = person.track[person.track.length - 1];
+        return [person.name, last ? ago(Date.now() / 1000 - last[2]) : 'none in the last 24 hours'];
+      }));
     },
     open: function (items) {
       drawFolders(items);
