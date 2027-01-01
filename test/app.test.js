@@ -14,7 +14,10 @@ async function setup(t) {
   const libraryWith = (name) => {
     const library = {
       syncs: 0,
+      focused: null,
       items: () => [{ kind: 'photo', folders: [name], file: `${name}.jpg`, backdrop: `${name}-bg.jpg` }],
+      totals: () => [{ folders: [name], photo: 1, video: 0 }],
+      focus: async (folders) => { library.focused = folders; },
       syncStatus: () => ({}),
       sync: async () => { library.syncs += 1; },
     };
@@ -46,7 +49,8 @@ async function setup(t) {
     method: 'POST', body: new URLSearchParams({ password }), redirect: 'manual', headers,
   });
   const sync = (headers) => fetch(`${url}/api/sync`, { method: 'POST', headers });
-  return { library: views.family.library, logged, get, logIn, sync };
+  const focus = (body, headers) => fetch(`${url}/api/focus`, { method: 'POST', headers, body });
+  return { library: views.family.library, logged, get, logIn, sync, focus };
 }
 
 test('visitors only get the demo, the family only its own data', async (t) => {
@@ -98,7 +102,7 @@ test('repeated wrong passwords block that client only, even if it fakes its addr
 });
 
 test('without a password, forwarded requests are refused', async (t) => {
-  const app = createApp({ demo: {}, family: { library: { items: () => [], syncStatus: () => ({}) } } });
+  const app = createApp({ demo: {}, family: { library: { items: () => [], totals: () => null, syncStatus: () => ({}) } } });
   await new Promise((resolve) => { app.listen(0, '127.0.0.1', resolve); });
   t.after(() => {
     app.closeAllConnections();
@@ -116,6 +120,16 @@ test('only a logged-in device can start a sync', async (t) => {
   const cookie = (await logIn(PASSWORD)).headers.get('set-cookie').split(';')[0];
   assert.equal((await sync({ cookie })).status, 202);
   assert.equal(library.syncs, 1);
+});
+
+test('only a logged-in device can ask for more of a folder', async (t) => {
+  const { library, logIn, focus } = await setup(t);
+  assert.equal((await focus('["Holiday"]')).status, 401);
+  const cookie = (await logIn(PASSWORD)).headers.get('set-cookie').split(';')[0];
+  for (const body of ['', '{', '"Holiday"', '[1]']) assert.equal((await focus(body, { cookie })).status, 400);
+  assert.equal(library.focused, null);
+  assert.equal((await focus('["Holiday"]', { cookie })).status, 202);
+  assert.deepEqual(library.focused, ['Holiday']);
 });
 
 test('logs logins without the password', async (t) => {

@@ -24,7 +24,7 @@ window.createMenu = function (settings, actions) {
     });
   }
 
-  function folderCard(path, label, items) {
+  function folderCard(path, label, items, totals) {
     var card = document.createElement('button');
     card.type = 'button';
     var active = JSON.stringify(path) === JSON.stringify(settings.values.folder);
@@ -34,14 +34,27 @@ window.createMenu = function (settings, actions) {
     var name = document.createElement('strong');
     name.textContent = label;
     var detail = document.createElement('span');
-    detail.textContent = (path.length > 1 ? 'in ' + path.slice(0, -1).join(' › ') + ' · ' : '') + items.length;
+    detail.textContent = (path.length > 1 ? 'in ' + path.slice(0, -1).join(' › ') + ' · ' : '') + amount(items.length, totalIn(path, totals));
     card.appendChild(name);
     card.appendChild(detail);
     onClick(card, function () { actions.folder(path); });
     folders.appendChild(card);
   }
 
-  function drawFolders(items) {
+  function inFolder(file, path) {
+    return path.every(function (name, index) { return file.folders[index] === name; });
+  }
+
+  // Counts what Drive holds below a folder. Unknown until the server has synced once.
+  function totalIn(path, totals) {
+    return (totals || []).reduce(function (sum, folder) {
+      return inFolder(folder, path) ? sum + folder.photo + (settings.values.videos ? folder.video : 0) : sum;
+    }, 0);
+  }
+
+  function amount(ready, total) { return total > ready ? ready + ' of ' + total : String(ready); }
+
+  function drawFolders(items, totals) {
     var found = {};
     items.forEach(function (item) {
       for (var depth = 1; depth <= item.folders.length; depth++) {
@@ -52,7 +65,7 @@ window.createMenu = function (settings, actions) {
       }
     });
     folders.textContent = '';
-    folderCard([], 'Everything', items);
+    folderCard([], 'Everything', items, totals);
     Object.keys(found)
       .map(function (key) { return found[key]; })
       .sort(function (a, b) {
@@ -63,7 +76,7 @@ window.createMenu = function (settings, actions) {
         return a.path.length - b.path.length;
       })
       .forEach(function (folder) {
-        folderCard(folder.path, folder.path[folder.path.length - 1], folder.items);
+        folderCard(folder.path, folder.path[folder.path.length - 1], folder.items, totals);
       });
   }
 
@@ -124,8 +137,8 @@ window.createMenu = function (settings, actions) {
     return minutes < 90 ? minutes + ' min ago' : Math.round(minutes / 60) + ' h ago';
   }
 
-  function count(items, kind) {
-    return items.filter(function (item) { return item.kind === kind; }).length;
+  function sum(totals, kind) {
+    return totals ? totals.reduce(function (all, folder) { return all + folder[kind]; }, 0) : 0;
   }
 
   return {
@@ -138,7 +151,8 @@ window.createMenu = function (settings, actions) {
       var last = sync.secondsAgo === null ? 'not yet' : ago(sync.secondsAgo);
       var rows = [
         ['Folder', link(data.source.folder.name || 'Open', data.source.folder.url)],
-        ['Content', count(data.items, 'photo') + ' photos, ' + count(data.items, 'video') + ' videos'],
+        ['Content', data.totals ? sum(data.totals, 'photo') + ' photos, ' + sum(data.totals, 'video') + ' videos' : 'not known yet'],
+        ['Ready to show', data.items.length + ', the others take turns'],
         ['Last synced', sync.running ? 'syncing now…' : sync.failed ? last + ' (the latest attempt failed)' : last],
         ['Checks for changes', 'every ' + data.source.syncMinutes + ' min']
       ];
@@ -146,8 +160,8 @@ window.createMenu = function (settings, actions) {
       fill(document.getElementById('drive-status'), rows);
       document.getElementById('sync-now').disabled = sync.running;
     },
-    open: function (items) {
-      drawFolders(items);
+    open: function (items, totals) {
+      drawFolders(items, totals);
       menu.querySelector('details').open = false;
       menu.className = 'open';
       document.getElementById('menu-box').scrollTop = 0;

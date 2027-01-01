@@ -21,14 +21,14 @@ const demo = await openView('demo', {
 async function openFamilyView() {
   const source = driveSource({ folderId: config.driveFolderId, credentials: config.googleCredentials });
   const describe = () => ({ folder: source.folder(), syncMinutes: config.syncMinutes });
-  return openView('drive', { source, describe });
+  return openView('drive', { source, describe, size: config.cacheFiles, swapsPerHour: config.swapsPerHour });
 }
 const family = config.driveFolderId ? await openFamilyView() : null;
 
 async function sync() {
   // The library logs failures; the frame goes on with its cached photos.
-  await family.library.sync().catch(() => {});
-  setTimeout(sync, config.syncMinutes * 60_000);
+  const { more } = await family.library.sync().catch(() => ({ more: false }));
+  setTimeout(sync, more ? 0 : config.syncMinutes * 60_000);
 }
 
 createApp({

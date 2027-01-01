@@ -8,6 +8,8 @@
   var sleepScreen = document.getElementById('sleep');
   var settings = window.createSettings();
   var media = [];
+  var totals = null;
+  var demo = true;
   var version = null;
   var syncTimer = null;
   var asleep = false;
@@ -42,8 +44,17 @@
 
   function show(folder) {
     settings.set('folder', folder);
+    sendFocus();
     updateSlideshow();
     restart();
+  }
+
+  // The server holds only part of a large folder and fetches more of the one being watched.
+  function sendFocus() {
+    if (demo) return;
+    var request = new XMLHttpRequest();
+    request.open('POST', '/api/focus');
+    request.send(JSON.stringify(settings.values.folder));
   }
 
   function write(captionText, messageText) {
@@ -73,7 +84,7 @@
   }
 
   function openMenu() {
-    menu.open(playable());
+    menu.open(playable(), totals);
     refreshMedia();
   }
 
@@ -164,6 +175,8 @@
       var first = !version;
       version = data.version;
       media = data.items;
+      totals = data.totals;
+      demo = data.demo;
       document.getElementById('demo').hidden = !data.demo;
       document.getElementById('log-in').hidden = !data.canLogIn;
       menu.showSource(data);
@@ -172,7 +185,7 @@
       if (first && !media.length) restart();
       // Follows a sync closely, so new photos and the status appear as they come.
       clearTimeout(syncTimer);
-      if (data.sync.running) syncTimer = setTimeout(refreshMedia, 2000);
+      if (data.sync.running) syncTimer = setTimeout(refreshMedia, 5000);
     });
   }
 

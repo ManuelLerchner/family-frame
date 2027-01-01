@@ -22,7 +22,8 @@ export function prepare({ kind, input, output }) {
 
 async function preparePhoto(input, output) {
   const original = await readFile(input);
-  const readable = isHeic(original) ? await decodeHeic(original) : sharp(original);
+  // Many Samsung photos only cause warnings, which sharp would refuse by default.
+  const readable = isHeic(original) ? await decodeHeic(original) : sharp(original, { failOn: 'error' });
   const { width, height } = await readable
     .rotate()
     .resize(PHOTO_SIZE)

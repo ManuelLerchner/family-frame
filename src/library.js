@@ -3,35 +3,51 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import path from 'node:path';
 import { log as defaultLog } from './log.js';
 import { EXTENSION, prepare as prepareForTablet } from './prepare.js';
+import { createSelection } from './selection.js';
+
+const MANIFEST = 'manifest.json';
+const HISTORY = 'history.json';
+// A long import pauses this often to look for new uploads and deleted files.
+const ROUND_MS = 5 * 60_000;
 
 const keyOf = ({ id, version, kind }) => createHash('sha256').update(`${id}\0${version}\0${kind}`).digest('hex').slice(0, 32);
 
-export async function openLibrary({ source, cacheDir, prepare = prepareForTablet, log = defaultLog, now = Date.now }) {
+// Keeps up to `size` prepared files of the source in `cacheDir` and swaps some of them every hour.
+export async function openLibrary({
+  source, cacheDir, size = 300, swapsPerHour = 10, prepare = prepareForTablet, log = defaultLog, now = Date.now,
+}) {
   await mkdir(cacheDir, { recursive: true });
-  const manifestFile = path.join(cacheDir, 'manifest.json');
-  let items = await readManifest(manifestFile);
+  const selection = createSelection({ size, swapsPerHour, now });
+  let items = await readJson(path.join(cacheDir, MANIFEST), []);
+  // When each file was last fetched, 0 for never. Null until the first sync, when nothing counts as a new upload.
+  let history = await readJson(path.join(cacheDir, HISTORY), null);
+  let listing = null;
   let running = null;
   let syncedAt = null;
   let failed = false;
   let skipped = [];
   // Unreadable files stay skipped until restart; otherwise each sync would download them again.
-  const unreadable = new Set();
+  const unreadable = new Map();
+
+  async function write(name, value) {
+    const temporary = path.join(cacheDir, `${name}.tmp`);
+    await writeFile(temporary, JSON.stringify(value));
+    await rename(temporary, path.join(cacheDir, name));
+  }
 
   async function save(next) {
-    const temporary = `${manifestFile}.tmp`;
-    await writeFile(temporary, JSON.stringify(next));
-    await rename(temporary, manifestFile);
+    await write(MANIFEST, next);
     items = next;
   }
 
-  async function add(listed, key) {
-    const input = path.join(cacheDir, `${key}.download`);
+  async function add(listed) {
+    const input = path.join(cacheDir, `${listed.key}.download`);
     try {
       await source.download(listed.id, input);
       try {
-        return await prepare({ kind: listed.kind, input, output: path.join(cacheDir, key) });
+        return await prepare({ kind: listed.kind, input, output: path.join(cacheDir, listed.key) });
       } catch (error) {
-        unreadable.add(key);
+        unreadable.set(listed.key, error.message);
         throw error;
       }
     } finally {
@@ -39,64 +55,112 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
     }
   }
 
-  async function syncOnce() {
-    // Photos first: converting one video can take longer than a whole folder of photos.
-    const listing = (await source.list()).sort((a, b) => (a.kind === 'video') - (b.kind === 'video'));
-    const cached = new Map(items.map((item) => [item.key, item]));
-    const previousById = new Map(items.map((item) => [item.id, item]));
-    const next = [];
-    const unusable = [];
-    let added = 0;
+  // Applies deletions, moves and renames, which need no download.
+  async function refresh() {
+    listing = (await source.list()).map((file) => ({ ...file, key: keyOf(file) }));
+    const byKey = new Map(listing.map((file) => [file.key, file]));
+    const idOfCached = new Set(items.filter(({ key }) => byKey.has(key)).map(({ id }) => id));
+    const listedIds = new Set(listing.map(({ id }) => id));
+    await save(items.flatMap((item) => {
+      const file = byKey.get(item.key);
+      if (file) return [{ ...item, name: file.name, folders: file.folders, taken: file.taken }];
+      // A replaced file keeps its old picture until the new one is ready.
+      return listedIds.has(item.id) && !idOfCached.has(item.id) ? [item] : [];
+    }));
 
-    for (const listed of listing) {
-      const key = keyOf(listed);
-      const { id, name, kind, folders, taken } = listed;
-      const details = { id, key, name, kind, folders, taken, file: key + EXTENSION[kind], backdrop: `${key}-bg.jpg` };
-      if (cached.has(key)) {
-        next.push({ ...cached.get(key), ...details });
-        continue;
+    // Only after CACHE_FILES was lowered.
+    if (items.length > size) await save([...items].sort((a, b) => (b.since ?? 0) - (a.since ?? 0)).slice(0, size));
+
+    const cached = new Map(items.map((item) => [item.key, item.since ?? 0]));
+    const previous = history;
+    history = {};
+    const uploads = [];
+    for (const { key } of listing) {
+      if (previous && !(key in previous) && !cached.has(key) && uploads.length < size) uploads.push(key);
+      else history[key] = cached.get(key) ?? previous?.[key] ?? 0;
+    }
+    return new Set(uploads);
+  }
+
+  async function syncOnce() {
+    const uploads = await refresh();
+    const roundEnds = now() + ROUND_MS;
+    const failures = new Map();
+    let added = 0;
+    let more = false;
+
+    selection.startRound();
+    for (;;) {
+      const candidates = listing.filter(({ key }) => !unreadable.has(key) && !failures.has(key));
+      const choice = selection.next({ candidates, items, uploads, history });
+      if (!choice) break;
+      if (now() >= roundEnds) {
+        more = true;
+        break;
       }
+      const { key, id, name, kind, folders, taken } = choice.file;
       const started = now();
       try {
-        if (unreadable.has(key)) throw new Error('unreadable, restart to retry');
-        next.push({ ...details, ...await add(listed, key) });
+        const dimensions = await add(choice.file);
+        const item = { id, key, name, kind, folders, taken, file: key + EXTENSION[kind], backdrop: `${key}-bg.jpg`, since: now(), ...dimensions };
+        // Saved one by one, so the tablet shows each at once and an import continues after a restart.
+        await save([...items.filter((old) => old.id !== id && old.key !== choice.replaces?.key), item]);
+        history[key] = item.since;
         added += 1;
         log.info('file_added', { kind, seconds: (now() - started) / 1000 });
-        // Lets a long import appear on the tablet one by one, and continue after a restart.
-        await save([...items, next.at(-1)]);
       } catch (error) {
-        unusable.push({ name, reason: error.message });
+        failures.set(key, error.message);
         log.warn('file_skipped', { kind, name, reason: error.message });
-        if (previousById.has(id)) next.push(previousById.get(id));
       }
+      uploads.delete(key);
     }
 
-    await save(next);
-    const keep = new Set(['manifest.json', ...next.flatMap(({ file, backdrop }) => [file, backdrop])]);
+    await write(HISTORY, history);
+    const keep = new Set([MANIFEST, HISTORY, ...items.flatMap(({ file, backdrop }) => [file, backdrop])]);
     for (const name of await readdir(cacheDir)) {
       if (!keep.has(name)) await rm(path.join(cacheDir, name), { force: true });
     }
-    skipped = unusable;
-    return { total: next.length, added, failed: unusable.length };
+    skipped = listing.filter(({ key }) => unreadable.has(key) || failures.has(key))
+      .map(({ key, name }) => ({ name, reason: unreadable.get(key) ?? failures.get(key) }));
+    return { total: listing.length, cached: items.length, added, failed: skipped.length, more };
+  }
+
+  function sync() {
+    const started = now();
+    running ??= syncOnce()
+      .then((result) => {
+        syncedAt = now();
+        failed = false;
+        const { more, ...fields } = result;
+        log.info('sync_finished', { ...fields, seconds: (syncedAt - started) / 1000 });
+        return result;
+      }, (error) => {
+        failed = true;
+        log.error('sync_failed', { reason: error.message });
+        throw error;
+      })
+      .finally(() => { running = null; });
+    return running;
   }
 
   return {
     items: () => items,
-    sync() {
-      const started = now();
-      running ??= syncOnce()
-        .then((result) => {
-          syncedAt = now();
-          failed = false;
-          log.info('sync_finished', { ...result, seconds: (syncedAt - started) / 1000 });
-          return result;
-        }, (error) => {
-          failed = true;
-          log.error('sync_failed', { reason: error.message });
-          throw error;
-        })
-        .finally(() => { running = null; });
-      return running;
+    // What the source holds, ready or not: [{ folders, photo, video }]. Null before the first sync.
+    totals() {
+      if (!listing) return null;
+      const totals = new Map();
+      for (const { folders, kind } of listing) {
+        const folder = JSON.stringify(folders);
+        if (!totals.has(folder)) totals.set(folder, { folders, photo: 0, video: 0 });
+        totals.get(folder)[kind] += 1;
+      }
+      return [...totals.values()];
+    },
+    sync,
+    // Fetches more of the folder someone is looking at. An empty path ends that.
+    focus(folders) {
+      selection.focus(folders);
+      return folders.length ? sync() : Promise.resolve();
     },
     // An age instead of a time, because a tablet's clock can be wrong.
     syncStatus: () => ({
@@ -108,11 +172,11 @@ export async function openLibrary({ source, cacheDir, prepare = prepareForTablet
   };
 }
 
-async function readManifest(file) {
+async function readJson(file, fallback) {
   try {
     return JSON.parse(await readFile(file, 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT') return [];
+    if (error.code === 'ENOENT') return fallback;
     throw error;
   }
 }

@@ -30,7 +30,8 @@ test('downloads only new or changed photos and removes deleted ones', async (t) 
   source.items = [item('a', '2')];
   await library.sync();
   await library.sync();
-  assert.deepEqual(source.downloads, ['a', 'b', 'a']);
+  assert.deepEqual(source.downloads.slice(0, 2).sort(), ['a', 'b']);
+  assert.deepEqual(source.downloads.slice(2), ['a']);
   assert.equal(library.items().length, 1);
   assert.equal((await readdir(cacheDir)).filter((name) => name.endsWith('.jpg')).length, 2);
 });
@@ -52,10 +53,10 @@ test('an unreadable file does not block the others and is not downloaded again',
     if (await readFile(options.input, 'utf8') === 'bad') throw new Error('corrupt');
     return prepare(options);
   } });
-  assert.deepEqual(await library.sync(), { total: 1, added: 1, failed: 1 });
+  assert.deepEqual(await library.sync(), { total: 2, cached: 1, added: 1, failed: 1, more: false });
   assert.deepEqual(library.syncStatus().skipped, [{ name: 'bad', reason: 'corrupt' }]);
   await library.sync();
-  assert.deepEqual(source.downloads, ['bad', 'good']);
+  assert.deepEqual([...source.downloads].sort(), ['bad', 'good']);
 });
 
 test('moving a file to another folder does not download it again', async (t) => {
@@ -76,7 +77,7 @@ test('an interrupted import continues where it stopped', async (t) => {
   let stopped;
   const reachedSecond = new Promise((resolve) => {
     source.download = (id, file) => {
-      if (id === 'a') return download(id, file);
+      if (!source.downloads.length) return download(id, file);
       resolve();
       return new Promise((_, reject) => { stopped = reject; });
     };
@@ -87,7 +88,7 @@ test('an interrupted import continues where it stopped', async (t) => {
   const restarted = await open();
   assert.equal(restarted.items().length, 1);
   await restarted.sync();
-  assert.deepEqual(source.downloads, ['a', 'b']);
+  assert.deepEqual([...source.downloads].sort(), ['a', 'b']);
   stopped(new Error('stopped'));
   await interrupted;
 });
@@ -104,4 +105,97 @@ test('reports when the last successful sync was, even after a failed one', async
   source.list = async () => { throw new Error('offline'); };
   await assert.rejects(library.sync());
   assert.deepEqual(library.syncStatus(), { running: false, failed: true, skipped: [], secondsAgo: 60 });
+});
+
+const HOUR = 3600_000;
+const many = (count, folder) => Array.from({ length: count }, (_, i) => ({ ...item(`${folder}${i}`), folders: [folder] }));
+const inFolder = (library, folder) => library.items().filter(({ folders }) => folders[0] === folder).length;
+
+test('keeps only part of a large source, with something from every folder', async (t) => {
+  const { cacheDir, source, open } = await setup(t);
+  source.items = [...many(200, 'Large'), ...many(3, 'Small')];
+  const library = await open({ size: 20 });
+  const { total, cached } = await library.sync();
+  assert.deepEqual([total, cached, source.downloads.length], [203, 20, 20]);
+  assert.equal(inFolder(library, 'Small'), 3);
+  assert.deepEqual(library.totals().map(({ photo }) => photo), [200, 3]);
+  assert.equal((await readdir(cacheDir)).filter((name) => name.endsWith('-bg.jpg')).length, 20);
+  await library.sync();
+  assert.equal(source.downloads.length, 20);
+});
+
+test('swaps a few every hour, and every picture gets its turn before any repeats', async (t) => {
+  const { source, open } = await setup(t);
+  let time = HOUR;
+  source.items = many(40, 'Large');
+  const library = await open({ size: 10, swapsPerHour: 5, now: () => time });
+  await library.sync();
+  for (let hour = 1; hour <= 6; hour += 1) {
+    time += HOUR;
+    await library.sync();
+    assert.equal(source.downloads.length, 10 + 5 * hour);
+    assert.equal(library.items().length, 10);
+  }
+  assert.equal(new Set(source.downloads).size, 40);
+  time += HOUR;
+  await library.sync();
+  assert.equal(source.downloads.length, 45);
+});
+
+test('new uploads come first, also after a restart', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = many(40, 'Large');
+  await (await open({ size: 10 })).sync();
+  const library = await open({ size: 10 });
+  source.items = [...source.items, item('upload')];
+  await library.sync();
+  assert.equal(source.downloads.length, 11);
+  assert.ok(library.items().some(({ id }) => id === 'upload'));
+  assert.equal(library.items().length, 10);
+});
+
+test('fetches more of the folder someone opened, until it is closed or forgotten', async (t) => {
+  const { source, open } = await setup(t);
+  let time = HOUR;
+  source.items = [...many(50, 'Large'), ...many(50, 'Other')];
+  const library = await open({ size: 30, now: () => time });
+  await library.sync();
+  assert.equal(inFolder(library, 'Large'), 15);
+  await library.focus(['Large']);
+  assert.deepEqual([inFolder(library, 'Large'), inFolder(library, 'Other')], [20, 10]);
+  const fetched = source.downloads.length;
+  await library.focus([]);
+  await library.sync();
+  assert.equal(source.downloads.length, fetched);
+  await library.focus(['Other']);
+  time += 20 * 60_000;
+  const before = source.downloads.length;
+  await library.sync();
+  assert.equal(source.downloads.length, before);
+});
+
+test('a changed picture stays visible until its new version is ready', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = [item('a')];
+  const library = await open();
+  await library.sync();
+  source.items = [item('a', '2')];
+  const { download } = source;
+  source.download = async () => { throw new Error('offline'); };
+  await library.sync();
+  assert.equal(library.items().length, 1);
+  source.download = download;
+  await library.sync();
+  assert.equal(library.items().length, 1);
+  assert.equal(source.downloads.length, 2);
+});
+
+test('lowering the limit shrinks the cache', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = many(20, 'Large');
+  await (await open({ size: 20 })).sync();
+  const library = await open({ size: 5 });
+  await library.sync();
+  assert.equal(library.items().length, 5);
+  assert.equal(source.downloads.length, 20);
 });

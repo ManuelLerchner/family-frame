@@ -57,6 +57,13 @@ export function createApp({ demo, family = null, login = null, log = defaultLog 
       library.sync().catch(() => { /* logged by the library and shown as the status */ });
       return send(res, 202, 'Syncing');
     }
+    if (req.method === 'POST' && pathname === '/api/focus') {
+      if (!isFamily) return send(res, 401, 'Log in first');
+      const folders = parseFolders(await readBody(req));
+      if (!folders) return send(res, 400, 'Expected a list of folder names');
+      library.focus(folders).catch(() => { /* as above */ });
+      return send(res, 202, 'Fetching');
+    }
     if (req.method !== 'GET') return send(res, 405, 'Method not allowed');
 
     if (pathname === '/api/media') {
@@ -70,6 +77,7 @@ export function createApp({ demo, family = null, login = null, log = defaultLog 
         canLogIn: login !== null,
         source: describe(),
         sync: library.syncStatus(),
+        totals: library.totals(),
         items,
       });
     }
@@ -112,6 +120,15 @@ async function readBody(req) {
     else if (size > 16 * MAX_BODY_BYTES) break;
   }
   return size > MAX_BODY_BYTES ? null : Buffer.concat(chunks).toString();
+}
+
+function parseFolders(body) {
+  try {
+    const folders = JSON.parse(body);
+    return Array.isArray(folders) && folders.every((name) => typeof name === 'string') ? folders : null;
+  } catch {
+    return null;
+  }
 }
 
 const sendJson = (res, value) => send(res, 200, JSON.stringify(value), 'application/json; charset=utf-8');

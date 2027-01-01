@@ -34,6 +34,8 @@ export const config = {
   host: process.env.HOST || '127.0.0.1',
   port: positiveNumber('PORT', 3000),
   syncMinutes: positiveNumber('SYNC_MINUTES', 5),
+  cacheFiles: positiveNumber('CACHE_FILES', 300),
+  swapsPerHour: positiveNumber('SWAPS_PER_HOUR', 10),
 };
 
 const LOOPBACK = ['127.0.0.1', '::1', 'localhost'];

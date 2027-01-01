@@ -35,6 +35,8 @@ Tap a photo to skip it, or its left third to go back. A long press opens the men
 4. Share your Drive folder with the service account's email address as **Viewer**.
 5. Copy `.env.example` to `.env`, set `DRIVE_FOLDER_ID` and `FAMILY_PASSWORD`, and restart.
 
+The server keeps 300 photos and videos ready and replaces 10 of them every hour, so a large folder needs neither much space nor a long first download. New uploads and the folder you open come first. Both numbers can be changed in `.env`.
+
 Videos play muted, and only their first minute. Your originals in Drive are never changed.
 
 Use HTTPS if the frame is reachable from outside your home. Otherwise others could read the password along the way.
