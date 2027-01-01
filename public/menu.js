@@ -1,11 +1,12 @@
 // ES5 on purpose: the tablet's browser engine may be very old.
-// actions: { folder(path), setting(name, value), sync(), sleep() }
+// actions: { folder(path), setting(name, value), sync(), sleep(), turn(item) }
 window.createMenu = function (settings, actions) {
   var IDLE_MS = 45000;
   var menu = document.getElementById('menu');
   var folders = document.getElementById('folders');
   var form = document.getElementById('settings');
   var rows = {};
+  var photo = null;
   var idle = null;
 
   function keepOpen() {
@@ -118,6 +119,7 @@ window.createMenu = function (settings, actions) {
   });
 
   onClick(document.getElementById('sleep-now'), actions.sleep);
+  onClick(document.getElementById('turn'), function () { actions.turn(photo); });
   onClick(document.getElementById('close'), function () {});
   menu.addEventListener('click', function (event) {
     if (event.target === menu) close();
@@ -181,7 +183,10 @@ window.createMenu = function (settings, actions) {
       fill(document.getElementById('drive-status'), rows);
       document.getElementById('sync-now').disabled = sync.running;
     },
-    open: function (items, totals) {
+    // `turnable` is the photo on screen. The slideshow goes on behind the menu, but the button keeps meaning this one.
+    open: function (items, totals, turnable) {
+      photo = turnable;
+      document.getElementById('turn').hidden = !photo;
       drawFolders(items, totals);
       drawSleep();
       menu.querySelector('details').open = false;

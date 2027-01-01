@@ -82,6 +82,12 @@ export function createApp({ demo, family = null, login = null, viewers = countVi
       library.focus(folders).catch(() => { /* as above */ });
       return send(res, 202, 'Fetching');
     }
+    if (req.method === 'POST' && pathname === '/api/turn') {
+      if (!isFamily) return send(res, 401, 'Log in first');
+      const id = parseJson(await readBody(req));
+      const done = typeof id === 'string' && await library.turn(id);
+      return send(res, done ? 200 : 404, done ? 'Turned' : 'No such photo');
+    }
     if (req.method === 'POST' && pathname === '/api/problem') {
       if (!isFamily) return send(res, 401, 'Log in first');
       const understood = logReport(await readBody(req), library.items());
@@ -92,8 +98,8 @@ export function createApp({ demo, family = null, login = null, viewers = countVi
     if (pathname === '/api/media') {
       // Two equal tablets in one home count as one.
       viewers.seen(isFamily ? 'family' : 'demo', `${clientOf(req)} ${req.headers['user-agent']}`);
-      const items = library.items().map(({ kind, folders, taken, look, width, height, file, backdrop }) => ({
-        kind, folders, taken, look, width, height, url: `/media/${file}`, backdrop: `/media/${backdrop}`,
+      const items = library.items().map(({ key, kind, folders, taken, look, width, height, file, backdrop }) => ({
+        id: key, kind, folders, taken, look, width, height, url: `/media/${file}`, backdrop: `/media/${backdrop}`,
       }));
       return sendJson(res, {
         // Differs between both views, so logging in or out also reloads the page.
@@ -107,7 +113,7 @@ export function createApp({ demo, family = null, login = null, viewers = countVi
       });
     }
 
-    const media = /^\/media\/([0-9a-f]{32}(?:\.jpg|\.mp4|-bg\.jpg))$/.exec(pathname);
+    const media = /^\/media\/([0-9a-f]{32}(?:-r[123])?(?:\.jpg|\.mp4|-bg\.jpg))$/.exec(pathname);
     if (media) {
       return sendFile(req, res, path.join(cacheDir, media[1]), 'private, max-age=31536000, immutable');
     }

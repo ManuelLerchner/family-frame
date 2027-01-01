@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -31,6 +31,8 @@ export const config = {
   googleCredentials: process.env.DRIVE_FOLDER_ID ? googleCredentials() : null,
   demoDir: path.join(ROOT, 'demo'),
   storageDir: process.env.STORAGE_DIR || ROOT,
+  // Optional: without it, photos lying on their side are only turned by hand.
+  orientationModel: [process.env.ORIENTATION_MODEL, path.join(ROOT, 'models/orientation.onnx')].find((file) => file && existsSync(file)) ?? null,
   host: process.env.HOST || '127.0.0.1',
   port: positiveNumber('PORT', 3000),
   syncMinutes: positiveNumber('SYNC_MINUTES', 5),

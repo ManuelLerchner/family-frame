@@ -48,6 +48,14 @@
       request.onloadend = refreshMedia;
       request.send();
     },
+    turn: function (item) {
+      var request = new XMLHttpRequest();
+      request.open('POST', '/api/turn');
+      request.onload = function () {
+        if (request.status === 200) refreshMedia(function () { slideshow.show(item.id); });
+      };
+      request.send(JSON.stringify(item.id));
+    },
     sleep: function () {
       sleepUntilTapped = true;
       checkSleep();
@@ -105,7 +113,8 @@
   }
 
   function openMenu() {
-    menu.open(playable(), totals);
+    var item = slideshow.current();
+    menu.open(playable(), totals, !demo && item && item.kind === 'photo' ? item : null);
     refreshMedia();
   }
 
@@ -190,7 +199,7 @@
     request.send();
   }
 
-  function refreshMedia() {
+  function refreshMedia(done) {
     getJson('/api/media', function (data) {
       if (version && version !== data.version) location.reload();
       var first = !version;
@@ -202,6 +211,7 @@
       document.getElementById('log-in').hidden = !data.canLogIn;
       menu.showSource(data);
       updateSlideshow();
+      if (typeof done === 'function') done();
       // Replaces the loading message.
       if (first && !media.length) restart();
       // Follows a sync closely, so new photos and the status appear as they come.

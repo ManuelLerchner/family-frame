@@ -135,17 +135,30 @@ window.createSlideshow = function (container, settings, order, hooks) {
   return {
     next: next,
     back: back,
+    current: function () { return shown[shown.length - 1] || null; },
+    // Shows one picture now, then goes on as before.
+    show: function (id) {
+      var item = items.filter(function (each) { return each.id === id; })[0];
+      if (!running || !item) return;
+      turn += 1;
+      shown = shown.filter(function (each) { return each.id !== id; });
+      load(item, turn);
+    },
     // `newView` names what the list is a selection of, because another selection is no upload.
     setItems: function (list, newView) {
       var known = {};
       var wanted = {};
       var wasEmpty = !items.length;
-      items.forEach(function (item) { known[item.url] = true; });
-      list.forEach(function (item) { wanted[item.url] = true; });
-      var fresh = view === newView ? list.filter(function (item) { return !known[item.url]; }) : [];
+      // A turned photo has another address, so old entries are replaced by those of the new list.
+      function renewed(entries) {
+        return entries.map(function (item) { return wanted[item.id]; }).filter(Boolean);
+      }
+      items.forEach(function (item) { known[item.id] = true; });
+      list.forEach(function (item) { wanted[item.id] = item; });
+      var fresh = view === newView ? list.filter(function (item) { return !known[item.id]; }) : [];
       // New uploads go first, so the family sees them soon after sharing.
-      queue = shuffled(fresh).concat(queue.filter(function (item) { return wanted[item.url]; }));
-      shown = shown.filter(function (item) { return wanted[item.url]; });
+      queue = shuffled(fresh).concat(renewed(queue));
+      shown = renewed(shown);
       items = list;
       view = newView;
       order.setItems(list);

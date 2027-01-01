@@ -6,6 +6,7 @@ import { driveSource } from './drive-source.js';
 import { openLibrary } from './library.js';
 import { localSource } from './local-source.js';
 import { log } from './log.js';
+import { createUprightJudge } from './upright.js';
 import { countViewers } from './viewers.js';
 
 const LOG_VIEWERS_MS = 5 * 60_000;
@@ -24,7 +25,8 @@ const demo = await openView('demo', {
 async function openFamilyView() {
   const source = driveSource({ folderId: config.driveFolderId, credentials: config.googleCredentials });
   const describe = () => ({ folder: source.folder(), syncMinutes: config.syncMinutes });
-  return openView('drive', { source, describe, size: config.cacheFiles, swapsPerHour: config.swapsPerHour });
+  const uprightJudge = config.orientationModel ? createUprightJudge(config.orientationModel) : null;
+  return openView('drive', { source, describe, uprightJudge, size: config.cacheFiles, swapsPerHour: config.swapsPerHour });
 }
 const family = config.driveFolderId ? await openFamilyView() : null;
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { describeLook, prepare } from '../src/prepare.js';
+import { describeLook, prepare, turn } from '../src/prepare.js';
 
 test('iPhone photos become JPEGs, and a broken one only fails itself', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
@@ -59,4 +59,18 @@ test('the look tells colours and their places apart', async () => {
   assert.equal(look.slice(0, 3), 'f00');
   assert.equal(look.slice(9, 12), '00f');
   assert.equal((await describeLook(await sharp({ create: { width: 8, height: 8, channels: 3, background: '#888' } }).greyscale().png().toBuffer())).length, 48);
+});
+
+test('turns clockwise', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'family-frame-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const input = path.join(directory, 'input.png');
+  await sharp({ create: { width: 64, height: 32, channels: 3, background: '#f00' } })
+    .composite([{ input: { create: { width: 32, height: 32, channels: 3, background: '#00f' } }, left: 32, top: 0 }]).toFile(input);
+  const output = path.join(directory, 'turned');
+  assert.deepEqual(await turn({ input, output, quarters: 1 }), { width: 32, height: 64 });
+  const top = await sharp(`${output}.jpg`).extract({ left: 0, top: 0, width: 32, height: 20 }).toBuffer();
+  const [red, , blue] = (await sharp(top).stats()).channels;
+  assert.ok(red.mean > 200 && blue.mean < 50);
+  assert.ok((await readdir(directory)).includes('turned-bg.jpg'));
 });

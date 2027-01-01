@@ -25,8 +25,8 @@ window.createOrder = function (storage, random) {
   var folders = {};
   var clock = 0;
 
-  // The first characters of the file name, which is a hash.
-  function idOf(item) { return item.url.split('/').pop().slice(0, 10); }
+  // Ids are hashes, so the start is enough.
+  function idOf(item) { return item.id.slice(0, 10); }
 
   function parseLook(look) {
     return look ? look.split('').map(function (digit) { return parseInt(digit, 16); }) : null;

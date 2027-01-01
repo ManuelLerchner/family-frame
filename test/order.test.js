@@ -20,7 +20,7 @@ function memory(text = null) {
 }
 
 const pictures = (folder, count, extra = () => ({})) => Array.from({ length: count }, (_, index) => ({
-  url: `/media/${(folder + String(index).padStart(6, '0')).padEnd(32, '0')}.jpg`, folders: [folder], taken: null, look: null, ...extra(index),
+  id: (folder + String(index).padStart(6, '0')).padEnd(32, '0'), folders: [folder], taken: null, look: null, ...extra(index),
 }));
 
 function play(order, count) {

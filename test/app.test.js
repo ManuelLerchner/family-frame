@@ -19,6 +19,7 @@ async function setup(t) {
       items: () => [{ kind: 'photo', name: 'Beach.jpg', folders: [name], file: `${name}.jpg`, backdrop: `${name}-bg.jpg` }],
       totals: () => [{ folders: [name], photo: 1, video: 0 }],
       focus: async (folders) => { library.focused = folders; },
+      turn: async (id) => id === MEDIA[name],
       syncStatus: () => ({}),
       sync: async () => { library.syncs += 1; },
     };
@@ -54,7 +55,8 @@ async function setup(t) {
   const sync = (headers) => fetch(`${url}/api/sync`, { method: 'POST', headers });
   const focus = (body, headers) => fetch(`${url}/api/focus`, { method: 'POST', headers, body });
   const report = (problem, headers) => fetch(`${url}/api/problem`, { method: 'POST', headers, body: JSON.stringify(problem) });
-  return { report, library: views.family.library, logged, viewers, get, logIn, sync, focus };
+  const turn = (id, headers) => fetch(`${url}/api/turn`, { method: 'POST', headers, body: JSON.stringify(id) });
+  return { directory, turn, report, library: views.family.library, logged, viewers, get, logIn, sync, focus };
 }
 
 test('visitors only get the demo, the family only its own data', async (t) => {
@@ -134,6 +136,17 @@ test('only a logged-in device can ask for more of a folder', async (t) => {
   assert.equal(library.focused, null);
   assert.equal((await focus('["Holiday"]', { cookie })).status, 202);
   assert.deepEqual(library.focused, ['Holiday']);
+});
+
+test('only a logged-in device can turn a photo, and turned photos are served', async (t) => {
+  const { directory, get, logIn, turn } = await setup(t);
+  assert.equal((await turn(MEDIA.family)).status, 401);
+  const cookie = (await logIn(PASSWORD)).headers.get('set-cookie').split(';')[0];
+  for (const wrong of [MEDIA.demo, 1, null]) assert.equal((await turn(wrong, { cookie })).status, 404);
+  assert.equal((await turn(MEDIA.family, { cookie })).status, 200);
+  await writeFile(path.join(directory, 'family', `${MEDIA.family}-r1.jpg`), 'turned');
+  assert.equal(await (await get(`/media/${MEDIA.family}-r1.jpg`, { cookie })).text(), 'turned');
+  assert.equal((await get(`/media/${MEDIA.family}-r1.jpg`)).status, 404);
 });
 
 test('counts visitors and family devices separately', async (t) => {

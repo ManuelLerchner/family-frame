@@ -219,3 +219,86 @@ test('describes the look of old and new files once, and a failure costs nothing'
   assert.deepEqual(library.items().map((entry) => entry.look), ['f00', null]);
   assert.equal(described.length, 2);
 });
+
+// Judges as told. `finished` resolves once every photo was judged.
+function judgeOf(verdicts) {
+  const judged = [];
+  let finish;
+  const finished = new Promise((resolve) => { finish = resolve; });
+  return {
+    judged,
+    finished,
+    async judge(file) {
+      const content = await readFile(file, 'utf8');
+      judged.push(content);
+      return verdicts[content];
+    },
+    async rest() { if (judged.length >= Object.keys(verdicts).length) finish(); },
+  };
+}
+// Files hold their history as text, such as "b+3".
+const copy = async ({ input, output }) => {
+  await writeFile(`${output}.jpg`, await readFile(input));
+  await writeFile(`${output}-bg.jpg`, '');
+  return { width: 4, height: 3 };
+};
+const turn = async ({ input, output, quarters }) => {
+  await writeFile(`${output}.jpg`, `${await readFile(input, 'utf8')}+${quarters}`);
+  await writeFile(`${output}-bg.jpg`, '');
+  return { width: 3, height: 4 };
+};
+
+test('turns photos that lie on their side, judges each once and lets a person decide', async (t) => {
+  const { cacheDir, source, open } = await setup(t);
+  const uprightJudge = judgeOf({ a: 0, b: 3 });
+  const library = await open({ prepare: copy, turn, uprightJudge });
+  const find = (id) => library.items().find((each) => each.id === id);
+  const contentOf = (id) => readFile(path.join(cacheDir, find(id).file), 'utf8');
+  source.items = [item('a'), item('b')];
+  await library.sync();
+  await uprightJudge.finished;
+  assert.equal(await contentOf('a'), 'a');
+  assert.equal(await contentOf('b'), 'b+3');
+  assert.match(find('b').file, /^[0-9a-f]{32}-r3\.jpg$/);
+  assert.equal(find('b').width, 3);
+
+  assert.equal(await library.turn(find('b').key), true);
+  assert.equal(await contentOf('b'), 'b+3+1');
+  assert.equal(await library.turn('unknown'), false);
+  await library.sync();
+  assert.equal((await readdir(cacheDir)).filter((name) => name.endsWith('.jpg')).length, 4);
+  assert.equal(uprightJudge.judged.length, 2);
+});
+
+test('a photo turned by hand stays that way after it was fetched again', async (t) => {
+  const { cacheDir, source, open } = await setup(t);
+  source.items = [item('a')];
+  const library = await open({ prepare: copy, turn });
+  await library.sync();
+  await library.turn(library.items()[0].key);
+  await rm(path.join(cacheDir, 'manifest.json'));
+  const restarted = await open({ prepare: copy, turn });
+  await restarted.sync();
+  assert.equal(await readFile(path.join(cacheDir, restarted.items()[0].file), 'utf8'), 'a+1');
+});
+
+test('a broken model is not asked about every photo', async (t) => {
+  const { source, open } = await setup(t);
+  source.items = [item('a'), item('b')];
+  let asked = 0;
+  let rested;
+  const resting = new Promise((resolve) => { rested = resolve; });
+  const library = await open({
+    uprightJudge: {
+      async judge() {
+        asked += 1;
+        throw Object.assign(new Error('broken'), { stopped: true });
+      },
+      async rest() { rested(); },
+    },
+  });
+  await library.sync();
+  await resting;
+  assert.equal(asked, 1);
+  assert.equal(library.items().length, 2);
+});

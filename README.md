@@ -9,6 +9,7 @@ Turns an old tablet into a family photo frame that plays photos and videos from 
 - New photos appear by themselves after someone adds them to the folder
 - Subfolders become albums in the menu
 - Sleeps at night if you like
+- Turns scans that lie on their side, if `models/orientation.onnx` holds [this model](https://github.com/duartebarbosadev/deep-image-orientation-detection/releases/tag/v2) (the Docker image includes it)
 - Visitors see a demo, and only devices with the family password see your photos
 - Runs in the browser, and is written with old Android tablets in mind
 

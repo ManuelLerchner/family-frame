@@ -72,6 +72,13 @@ async function prepareVideo(input, output) {
   return { width, height };
 }
 
+// Writes `input` turned clockwise, with its backdrop, and returns the new size.
+export async function turn({ input, output, quarters }) {
+  const { width, height } = await sharp(input).rotate(quarters * 90).jpeg({ quality: 90 }).toFile(`${output}.jpg`);
+  await writeBackdrop(`${output}.jpg`, output);
+  return { width, height };
+}
+
 // Blurred here because CSS blur stutters on old tablets.
 function writeBackdrop(input, output) {
   return sharp(input).resize(64, 64, { fit: 'inside' }).blur(3).jpeg({ quality: 70 }).toFile(`${output}-bg.jpg`);
