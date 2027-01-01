@@ -215,7 +215,6 @@
     if (event.clientX < window.innerWidth / 3) slideshow.back();
     else slideshow.next();
   });
-  document.getElementById('menu-button').addEventListener('click', openMenu);
   onLongPress(document.getElementById('slides'), openMenu);
 
   window.addEventListener('error', function (event) {

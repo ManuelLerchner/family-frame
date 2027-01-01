@@ -25,8 +25,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color:
 #demo a { color: #ffd98a; }
 [hidden] { display: none !important; }
 
-#menu-button { position: absolute; z-index: 1; top: 12px; left: 12px; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 28px; background: rgba(20, 14, 9, .45); color: #f5ecd7; font-size: 26px; opacity: .6; }
-
 #menu { z-index: 2; display: none; background: rgba(0, 0, 0, .55); }
 #menu.open { display: flex; align-items: center; justify-content: center; }
 #menu-box { box-sizing: border-box; width: 760px; max-width: 94%; max-height: 92%; padding: 12px 24px 20px; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 16px; background: #2a1d14; }
