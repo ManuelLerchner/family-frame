@@ -7,6 +7,8 @@ import sharp from 'sharp';
 const run = promisify(execFile);
 const HEIC_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'mif1', 'msf1']);
 const MAX_VIDEO_SECONDS = 60;
+// Every thread holds several 4K frames, and the Raspberry Pi is short of memory.
+const THREADS = '2';
 
 export const EXTENSION = { photo: '.jpg', icon: '.jpg', video: '.mp4' };
 
@@ -37,9 +39,9 @@ async function preparePhoto(input, output, size) {
 // Phones record formats such as HEVC that old tablets cannot play, so every video becomes H.264.
 async function prepareVideo(input, output) {
   const frame = `${output}-frame.jpg`;
-  await ffmpeg('-i', input, '-t', String(MAX_VIDEO_SECONDS), '-map', '0:v:0', '-map_metadata', '-1',
+  await ffmpeg('-threads', THREADS, '-i', input, '-t', String(MAX_VIDEO_SECONDS), '-map', '0:v:0', '-map_metadata', '-1',
     '-vf', "scale=w='min(1280,iw)':h='min(1280,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-    '-fpsmax', '30', '-c:v', 'libx264', '-profile:v', 'main', '-preset', 'veryfast', '-crf', '23',
+    '-fpsmax', '30', '-threads', THREADS, '-c:v', 'libx264', '-profile:v', 'main', '-preset', 'veryfast', '-crf', '23',
     '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${output}.mp4`);
   await ffmpeg('-i', `${output}.mp4`, '-frames:v', '1', '-update', '1', frame);
   const { width, height } = await sharp(frame).metadata();
