@@ -80,7 +80,8 @@
 
   function checkSleep() {
     var now = new Date();
-    var next = sleepUntilTapped || (settings.asleepAt(now) && now.getTime() > awakeUntil);
+    // Someone changing the hours at night must be able to finish.
+    var next = sleepUntilTapped || (settings.asleepAt(now) && now.getTime() > awakeUntil && !menu.isOpen());
     if (next === asleep) return;
     asleep = next;
     sleepScreen.className = asleep ? 'on' : '';

@@ -11,9 +11,9 @@ window.createSettings = function () {
     { name: 'photoSeconds', label: 'Time per photo', initial: 12, options: [[6, '6 s'], [12, '12 s'], [20, '20 s'], [30, '30 s'], [60, '1 min'], [300, '5 min']] },
     { name: 'videos', label: 'Videos', initial: 1, options: yesNo },
     { name: 'resetMinutes', label: 'Back to everything after', initial: 15, options: [[0, 'Never'], [5, '5 min'], [15, '15 min'], [30, '30 min'], [60, '1 hour']] },
-    { name: 'sleep', label: 'Sleep at night', initial: 0, options: yesNo },
-    { name: 'sleepFrom', label: 'Sleep from', initial: 22, options: hours },
-    { name: 'sleepUntil', label: 'Wake up at', initial: 7, options: hours }
+    { name: 'sleep', label: 'Black screen at night', initial: 0, options: yesNo },
+    { name: 'sleepFrom', label: 'Black from', initial: 22, options: hours },
+    { name: 'sleepUntil', label: 'Photos again from', initial: 7, options: hours }
   ];
 
   var values = { folder: [] };

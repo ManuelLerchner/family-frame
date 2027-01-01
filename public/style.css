@@ -42,6 +42,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color:
 #settings { columns: 2 280px; column-gap: 32px; }
 .setting { display: flex; align-items: center; justify-content: space-between; min-height: 48px; margin-bottom: 8px; font-size: 18px; break-inside: avoid; }
 .setting select { min-height: 44px; margin-left: 12px; padding: 0 10px; border: 1px solid #6b4a1f; border-radius: 8px; background: #f3e6c4; color: #2a1d14; font: inherit; }
+#sleep-note { margin: 0 0 16px; font-size: 16px; opacity: .85; }
 #status dl { margin: 0 0 8px; font-size: 17px; }
 #status dl div { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #4a3625; }
 #status dd { margin: 0 0 0 20px; text-align: right; overflow-wrap: anywhere; }

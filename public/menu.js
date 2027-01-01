@@ -5,6 +5,7 @@ window.createMenu = function (settings, actions) {
   var menu = document.getElementById('menu');
   var folders = document.getElementById('folders');
   var form = document.getElementById('settings');
+  var rows = {};
   var idle = null;
 
   function keepOpen() {
@@ -80,6 +81,21 @@ window.createMenu = function (settings, actions) {
       });
   }
 
+  function twoDigits(number) { return (number < 10 ? '0' : '') + number; }
+
+  // Shows the device's own clock, because a wrong one shifts the sleeping hours.
+  function drawSleep() {
+    var values = settings.values;
+    var now = new Date();
+    var text = 'Photos run all night.';
+    if (values.sleep && values.sleepFrom === values.sleepUntil) text = 'Both times are the same, so the screen never turns black.';
+    else if (settings.asleepAt(now)) text = 'Turns black shortly after you close this menu, until ' + twoDigits(values.sleepUntil) + ':00. A tap shows photos for 5 minutes.';
+    else if (values.sleep) text = 'Turns black at ' + twoDigits(values.sleepFrom) + ':00, until ' + twoDigits(values.sleepUntil) + ':00. A tap shows photos for 5 minutes.';
+    rows.sleepFrom.hidden = rows.sleepUntil.hidden = !values.sleep;
+    document.getElementById('sleep-note').textContent = text + ' It is now ' + twoDigits(now.getHours()) + ':' + twoDigits(now.getMinutes())
+      + ' on this device. Settings apply to this device only.';
+  }
+
   settings.fields.forEach(function (field) {
     var row = document.createElement('label');
     row.className = 'setting';
@@ -92,9 +108,13 @@ window.createMenu = function (settings, actions) {
       select.appendChild(element);
     });
     select.value = settings.values[field.name];
-    select.addEventListener('change', function () { actions.setting(field.name, Number(select.value)); });
+    select.addEventListener('change', function () {
+      actions.setting(field.name, Number(select.value));
+      drawSleep();
+    });
     row.appendChild(select);
     form.appendChild(row);
+    rows[field.name] = row;
   });
 
   onClick(document.getElementById('sleep-now'), actions.sleep);
@@ -143,6 +163,7 @@ window.createMenu = function (settings, actions) {
 
   return {
     close: close,
+    isOpen: function () { return menu.className === 'open'; },
     syncing: function () { document.getElementById('sync-now').disabled = true; },
     showSource: function (data) {
       document.getElementById('status').hidden = !data.source;
@@ -162,6 +183,7 @@ window.createMenu = function (settings, actions) {
     },
     open: function (items, totals) {
       drawFolders(items, totals);
+      drawSleep();
       menu.querySelector('details').open = false;
       menu.className = 'open';
       document.getElementById('menu-box').scrollTop = 0;
