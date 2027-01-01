@@ -17,16 +17,28 @@
 
   <div id="menu" role="dialog" aria-label="Menu">
     <div id="menu-box">
-      <div class="menu-column">
-        <h2>Show</h2>
-        <button type="button" data-view="map">Map: last 24 hours</button>
-        <h2>Photos</h2>
-        <div id="folders"></div>
+      <h2>Show</h2>
+      <div class="cards">
+        <button type="button" class="card" data-view="mixed">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="4" y="6" width="27" height="21" rx="3"/><path d="M4 23l8-7 7 6 4-3 8 6"/><path d="M33 44s-9-8-9-14a9 9 0 0 1 18 0c0 6-9 14-9 14z"/><circle cx="33" cy="30" r="3"/></svg>
+          <strong>Mixed</strong><span>Photos and map</span>
+        </button>
+        <button type="button" class="card" data-view="photos">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="9" width="38" height="30" rx="3"/><circle cx="16" cy="19" r="3"/><path d="M5 34l12-11 10 9 6-5 10 8"/></svg>
+          <strong>Photos</strong><span>Without the map</span>
+        </button>
+        <button type="button" class="card" data-view="map">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 44S10 31 10 20a14 14 0 0 1 28 0c0 11-14 24-14 24z"/><circle cx="24" cy="20" r="5"/></svg>
+          <strong>Map</strong><span>Last 24 hours</span>
+        </button>
       </div>
-      <div class="menu-column">
-        <h2>Settings</h2>
+      <h2>Folder</h2>
+      <div id="folders" class="cards"></div>
+      <details>
+        <summary>Settings</summary>
         <div id="settings"></div>
-        <button type="button" id="next">Next photo</button>
+      </details>
+      <div class="actions">
         <button type="button" id="sleep-now">Sleep until tapped</button>
         <button type="button" id="close">Close</button>
       </div>

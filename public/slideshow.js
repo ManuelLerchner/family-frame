@@ -36,7 +36,7 @@ window.createSlideshow = function (container, settings, hooks) {
       hooks.onEmpty();
       return;
     }
-    if (settings.values.mapEvery && sinceMap >= settings.values.mapEvery && hooks.hasMap()) {
+    if (settings.values.view === 'mixed' && sinceMap >= settings.values.mapEvery && hooks.hasMap()) {
       sinceMap = 0;
       pauseVideos();
       hooks.onMap();

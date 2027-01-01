@@ -26,16 +26,12 @@
     onEmpty: function () { reveal('slides', '', 'No photos yet'); }
   });
   var menu = window.createMenu(settings, {
-    view: showView,
-    folder: showFolder,
+    view: function (name) { show(name, settings.values.folder); },
+    folder: function (path) { show(settings.values.view === 'map' ? 'mixed' : settings.values.view, path); },
     setting: function (name, value) {
       settings.set(name, value);
       if (name === 'videos') updateSlideshow();
       checkSleep();
-    },
-    next: function () {
-      if (settings.values.view === 'photos') slideshow.next();
-      else showView('photos');
     },
     sleep: function () {
       sleepUntilTapped = true;
@@ -43,8 +39,10 @@
     }
   });
 
-  function showView(name) {
-    settings.set('view', name);
+  function show(view, folder) {
+    settings.set('view', view);
+    settings.set('folder', folder);
+    updateSlideshow();
     restart();
   }
 
@@ -60,8 +58,8 @@
     slideshow.stop();
     map.stop();
     if (asleep) return;
-    if (settings.values.view === 'photos') slideshow.start();
-    else map.start();
+    if (settings.values.view === 'map') map.start();
+    else slideshow.start();
   }
 
   function checkSleep() {
@@ -74,17 +72,11 @@
     restart();
   }
 
-  // Whatever someone picked, the frame ends up showing everything again.
+  // Whatever someone picked, the frame ends up mixing everything again.
   function resetWhenIdle() {
     var values = settings.values;
-    var changed = values.view !== 'photos' || values.folder.length > 0;
-    if (changed && values.resetMinutes && Date.now() - lastTouch >= values.resetMinutes * 60000) showFolder([]);
-  }
-
-  function showFolder(path) {
-    settings.set('folder', path);
-    updateSlideshow();
-    showView('photos');
+    var changed = values.view !== 'mixed' || values.folder.length > 0;
+    if (changed && values.resetMinutes && Date.now() - lastTouch >= values.resetMinutes * 60000) show('mixed', []);
   }
 
   function inFolder(item, folder) {

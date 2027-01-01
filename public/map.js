@@ -156,6 +156,9 @@ window.createMap = function (container, settings, hooks) {
   function begin() {
     focus = null;
     if (!people.length) {
+      layers.clearLayers();
+      // The smallest zoom at which the world fills the screen from top to bottom.
+      map.setView([20, 10], Math.max(1, Math.ceil(Math.log(container.clientHeight / 256) / Math.LN2)), { animate: false });
       hooks.onCaption('No locations yet');
       return;
     }
@@ -171,7 +174,7 @@ window.createMap = function (container, settings, hooks) {
       people = data.filter(function (person) { return person.track.length; });
       if (!running) return;
       if (focus && !personNamed(focus)) focus = null;
-      if (wasEmpty) begin();
+      if (wasEmpty !== !people.length) begin();
       else draw();
     },
     start: function () {

@@ -1,5 +1,5 @@
 // ES5 on purpose: the tablet's browser engine may be very old.
-// actions: { view(name), folder(path), setting(name, value), next(), sleep() }
+// actions: { view(name), folder(path), setting(name, value), sleep() }
 window.createMenu = function (settings, actions) {
   var IDLE_MS = 45000;
   var menu = document.getElementById('menu');
@@ -24,17 +24,21 @@ window.createMenu = function (settings, actions) {
     });
   }
 
-  function folderButton(path, label, count) {
-    var button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = label + ' (' + count + ')';
-    var indent = Math.max(0, path.length - 1) * 20 + 'px';
-    button.style.marginLeft = indent;
-    button.style.width = 'calc(100% - ' + indent + ')';
-    var active = settings.values.view === 'photos' && JSON.stringify(path) === JSON.stringify(settings.values.folder);
-    button.className = active ? 'active' : '';
-    onClick(button, function () { actions.folder(path); });
-    folders.appendChild(button);
+  function folderCard(path, label, items) {
+    var card = document.createElement('button');
+    card.type = 'button';
+    var active = settings.values.view !== 'map' && JSON.stringify(path) === JSON.stringify(settings.values.folder);
+    card.className = 'card folder' + (active ? ' active' : '');
+    // The blurred backdrop is tiny, so even many folders open quickly.
+    if (items.length) card.style.backgroundImage = 'linear-gradient(rgba(0,0,0,.3), rgba(0,0,0,.3)), url(' + items[0].backdrop + ')';
+    var name = document.createElement('strong');
+    name.textContent = label;
+    var detail = document.createElement('span');
+    detail.textContent = (path.length > 1 ? 'in ' + path.slice(0, -1).join(' › ') + ' · ' : '') + items.length;
+    card.appendChild(name);
+    card.appendChild(detail);
+    onClick(card, function () { actions.folder(path); });
+    folders.appendChild(card);
   }
 
   function drawFolders(items) {
@@ -43,12 +47,12 @@ window.createMenu = function (settings, actions) {
       for (var depth = 1; depth <= item.folders.length; depth++) {
         var path = item.folders.slice(0, depth);
         var key = JSON.stringify(path);
-        found[key] = found[key] || { path: path, count: 0 };
-        found[key].count += 1;
+        found[key] = found[key] || { path: path, items: [] };
+        found[key].items.push(item);
       }
     });
     folders.textContent = '';
-    folderButton([], 'Everything', items.length);
+    folderCard([], 'Everything', items);
     Object.keys(found)
       .map(function (key) { return found[key]; })
       .sort(function (a, b) {
@@ -59,7 +63,7 @@ window.createMenu = function (settings, actions) {
         return a.path.length - b.path.length;
       })
       .forEach(function (folder) {
-        folderButton(folder.path, folder.path[folder.path.length - 1], folder.count);
+        folderCard(folder.path, folder.path[folder.path.length - 1], folder.items);
       });
   }
 
@@ -84,7 +88,6 @@ window.createMenu = function (settings, actions) {
   views.forEach(function (button) {
     onClick(button, function () { actions.view(button.getAttribute('data-view')); });
   });
-  onClick(document.getElementById('next'), actions.next);
   onClick(document.getElementById('sleep-now'), actions.sleep);
   onClick(document.getElementById('close'), function () {});
   menu.addEventListener('click', function (event) {
@@ -98,9 +101,11 @@ window.createMenu = function (settings, actions) {
     open: function (items) {
       drawFolders(items);
       views.forEach(function (button) {
-        button.className = button.getAttribute('data-view') === settings.values.view ? 'active' : '';
+        button.className = 'card' + (button.getAttribute('data-view') === settings.values.view ? ' active' : '');
       });
+      menu.querySelector('details').open = false;
       menu.className = 'open';
+      document.getElementById('menu-box').scrollTop = 0;
       keepOpen();
     }
   };

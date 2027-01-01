@@ -11,7 +11,7 @@ npm run samples
 npm start
 ```
 
-Open <http://localhost:3000>. Tap a photo to skip it, or a name on the map to follow that person. The button in the top-left corner opens the menu: choose a folder or the map, and change the settings. Choices are saved on that device. After 15 minutes without a touch it goes back to showing everything.
+Open <http://localhost:3000>. Tap a photo to skip it, or a name on the map to follow that person. The button in the top-left corner opens the menu: choose mixed, only photos or only the map, pick a folder, and change the settings. Choices are saved on that device. After 15 minutes without a touch it goes back to mixing everything.
 
 ## Connect Google Drive
 
